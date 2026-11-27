@@ -112,7 +112,7 @@ class ApiIntegracionTest {
 
     @Test void lasSeisDemostracionesSeEjecutanPorHttpConEvidencia() throws Exception {
         var estado = json.readTree(enviar("GET", "/api/laboratorio", null).body());
-        assertEquals("0.3.0", estado.get("version").asText());
+        assertEquals("0.4.0", estado.get("version").asText());
         assertEquals(6, estado.get("escenarios").size());
         Set<String> ids = new HashSet<>();
         for (String caso : List.of("reservas", "deadlock", "pool", "semaforo", "embarque", "cola")) {

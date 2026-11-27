@@ -48,7 +48,7 @@ for(const button of experimentButtons)button.addEventListener('click',()=>run([b
 byId('run-all').addEventListener('click',()=>run(experimentButtons.map(b=>b.dataset.experiment)));
 byId('clear-results').addEventListener('click',()=>{resultsHistory.length=0;renderHistory();byId('result-panel').hidden=true;status('Resultados de esta página eliminados.');toggleButtons();});
 byId('download-results').addEventListener('click',()=>{
- const report={version:'0.3.0',exportadoEn:new Date().toISOString(),nota:'Experimentos locales con datos independientes del inventario. Las esperas son simuladas; los tiempos corresponden a este equipo.',resultados:resultsHistory};
+ const report={version:'0.4.0',exportadoEn:new Date().toISOString(),nota:'Experimentos locales con datos independientes del inventario. Las esperas son simuladas; los tiempos corresponden a este equipo.',resultados:resultsHistory};
  const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const link=node('a');link.href=url;link.download='rutabus-laboratorio-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),0);
 });
 async function refresh(){

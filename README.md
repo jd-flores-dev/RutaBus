@@ -1,0 +1,119 @@
+# RutaBus: reservas de pasajes concurrentes y distribuidas
+
+Sistema de reservas de pasajes de bus hecho para el curso de **Programación Concurrente y
+Distribuida**. Varios compradores compiten por el mismo asiento desde dos servidores
+distintos y **nunca se vende un asiento dos veces**. Cada venta confirmada genera un
+evento que un servicio independiente convierte en una notificación, aunque un componente esté caído.
+
+- **Versión:** 0.4.0 · Java 17 · Spring Boot 3.5 · PostgreSQL 16 · RabbitMQ 3 · Nginx · Docker Compose
+- **Video de demostración:** _(pendiente)_ → `<pegar aquí el enlace de YouTube o Drive>`
+- **Informe:** _(pendiente)_ → `<pegar aquí el enlace o la ruta del PDF>`
+
+![Diagrama de componentes](docs/diagramas/componentes.png)
+
+## Qué demuestra
+
+| Tema | Cómo se resuelve | Dónde verlo |
+|---|---|---|
+| Exclusividad de un asiento entre JVM distintas | `SELECT … FOR UPDATE` sobre la fila del asiento + índice único parcial como segunda defensa | `InventarioPostgres`, `V1__inventario.sql` |
+| Concurrencia dentro de una JVM | `ReentrantLock`, `Semaphore`, pools, `CyclicBarrier`, productor-consumidor, deadlock detectado | Laboratorio (`/laboratorio.html`) |
+| Balanceo y tolerancia a fallos | Nginx reparte entre dos instancias; si una cae, la otra sigue | `scripts/prueba-failover.ps1` |
+| Mensajería asíncrona sin perder eventos | Patrón *outbox*: venta y evento en la misma transacción; publicador con confirmación del broker | `PublicadorOutbox`, `scripts/prueba-rabbit-caido.ps1` |
+| Entrega "al menos una vez" con efecto único | El worker registra cada `evento_id` con clave primaria; un evento repetido no se notifica dos veces | `notificaciones-worker` |
+| Rendimiento medido | 1, 10, 50 y 100 usuarios × 3 repeticiones, 1 contra 2 instancias | `rendimiento/`, `docs/informe/` |
+
+## Instalación rápida (Docker)
+
+Requisitos: **Docker Desktop** (con WSL2 en Windows) y unos 4 GB de memoria libre para Docker.
+El manual completo, con la solución de problemas, está en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
+
+```powershell
+git clone <url-de-este-repositorio> RutaBus
+cd RutaBus
+copy .env.example .env        # y cambia las tres claves
+docker compose build          # la primera vez tarda unos minutos
+docker compose up -d --wait
+```
+
+| Qué | Dirección |
+|---|---|
+| Portal de viajes | http://127.0.0.1:8080 |
+| Laboratorio de concurrencia | http://127.0.0.1:8080/laboratorio.html |
+| Qué instancia respondió | http://127.0.0.1:8080/hola (alterna `reservas-1` / `reservas-2`) |
+| Consola de RabbitMQ | http://127.0.0.1:15672 (usuario `rutabus`, clave de `.env`) |
+
+Para apagarlo: `docker compose down`. Para borrar también los datos: `docker compose down -v`.
+
+### Sin Docker (una sola instancia en memoria)
+
+Con un JDK 17 o superior, `bus-reservas\COMPILAR.bat` y luego `bus-reservas\INICIAR.bat`.
+Es el modo de la versión 0.3.0: sin base de datos ni mensajería. Detalles en
+[bus-reservas/README.md](bus-reservas/README.md).
+
+## Pruebas
+
+```powershell
+cd bus-reservas
+.\mvnw.cmd clean verify                 # 33 pruebas, sin Docker
+.\mvnw.cmd clean verify -Pintegracion   # además 40 pruebas *IT con PostgreSQL y RabbitMQ reales (Testcontainers)
+cd ..\notificaciones-worker
+.\mvnw.cmd clean verify -Pintegracion   # 4 pruebas *IT del worker
+```
+
+Con el sistema levantado (`docker compose up -d --wait`):
+
+| Script | Qué comprueba |
+|---|---|
+| `bus-reservas\PRUEBA_CONCURRENCIA.bat` | 100 solicitudes al mismo asiento por Nginx: 1 respuesta 201, 99 respuestas 409 y el reparto por instancia |
+| `bus-reservas\PRUEBAS_LABORATORIO.bat` | Las 6 demostraciones del laboratorio |
+| `scripts\prueba-failover.ps1 [-Modo kill]` | Una instancia cae bajo carga: el servicio sigue y no hay asientos duplicados |
+| `scripts\prueba-rabbit-caido.ps1` | Con RabbitMQ caído se sigue vendiendo; los eventos salen al volver |
+| `scripts\prueba-e2e.ps1` | Recorrido completo: venta → evento → notificación, más las consultas de control |
+| `scripts\prueba-rendimiento.ps1` | Matriz de rendimiento (unos 35 min). Ver [rendimiento/README.md](rendimiento/README.md) |
+
+## Resultados principales
+
+- **1/99** con 100 solicitudes simultáneas al mismo asiento, repartidas entre dos instancias.
+- **0 duplicados** en todas las pruebas, incluida la caída abrupta de una instancia bajo carga
+  (11 fallas en ~140 ms de 6,736 solicitudes; 0 fallas con apagado ordenado).
+- **Escenario con pagos:** dos instancias confirman **2.2×** más por segundo que una (6.6 → 14.3/s).
+- **Escenario sin contención:** la ganancia es de 1.1× porque el cuello de botella pasa a PostgreSQL.
+  El análisis está en [docs/informe/analisis-rendimiento.md](docs/informe/analisis-rendimiento.md).
+
+![Confirmaciones por segundo](docs/informe/figuras/fig5-confirmaciones.png)
+
+## Estructura
+
+```
+RutaBus/
+├─ bus-reservas/            servicio de reservas (Spring Boot) y laboratorio; corre en 2 instancias
+├─ notificaciones-worker/   consumidor de eventos con su propia base de datos
+├─ despliegue/              configuración de Nginx, RabbitMQ y PostgreSQL
+├─ scripts/                 pruebas de failover, RabbitMQ caído, extremo a extremo, rendimiento y diagramas
+├─ rendimiento/             generación de gráficos y resultados medidos
+├─ docs/                    despliegue, sustentación, diagramas UML e insumos del informe
+└─ docker-compose.yml
+```
+
+## Documentación
+
+- [Manual de despliegue](docs/DESPLIEGUE.md)
+- [Guion de la sustentación y del video](docs/SUSTENTACION.md)
+- [Diagramas UML](docs/diagramas/): componentes, despliegue, secuencia, clases y estados (fuentes PlantUML en `src/`)
+- [Esquema del informe](docs/informe/ESQUEMA.md), [tabla](docs/informe/tabla-rendimiento.md) y [figuras](docs/informe/figuras/) de rendimiento
+- Módulo de reservas: [arquitectura](bus-reservas/docs/ARQUITECTURA.md), [API](bus-reservas/docs/API.md),
+  [laboratorio](bus-reservas/docs/LABORATORIO.md), [verificación](bus-reservas/docs/VERIFICACION.md)
+
+## Límites conocidos
+
+- PostgreSQL, RabbitMQ y Nginx son una sola copia: el sistema tolera la caída de una instancia
+  de reservas, de RabbitMQ o del worker, pero no la de la base de datos ni la de Nginx.
+- Sin autenticación: conocer el UUID de una reserva permite operar sobre ella.
+- Pagos y notificaciones son simulados; las empresas y los viajes son ficticios.
+- El catálogo cubre 7 días desde la primera carga; `docker compose down -v` lo renueva y **borra los datos**.
+- Las mediciones de rendimiento se hicieron en una sola PC, compartida con el generador de carga.
+
+## Autoría y licencia
+
+Juan Diego · _(agrega aquí a los demás integrantes del equipo)_ · Curso de Programación Concurrente y Distribuida, 2026.
+Licencia [MIT](LICENSE).

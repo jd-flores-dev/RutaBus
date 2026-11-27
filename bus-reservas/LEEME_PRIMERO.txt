@@ -1,42 +1,40 @@
-RUTABUS V0.3.0 — EMPIEZA AQUÍ
+RUTABUS V0.4.0 — EMPIEZA AQUÍ
 
-Esta carpeta contiene el proyecto completo y un ejecutable actualizado.
-No tienes que copiar clases manualmente ni mezclarlas con la versión 2.
+Esta carpeta es el servicio de reservas. El sistema completo (dos instancias,
+PostgreSQL, RabbitMQ y el worker de notificaciones) se levanta con Docker desde
+la carpeta superior: lee ..\README.md y ..\docs\DESPLIEGUE.md.
 
-1. Detén la aplicación anterior: Ctrl+C en su consola o Stop en NetBeans.
-2. Extrae TODO el ZIP en una carpeta nueva.
-3. Para ejecutar sin compilar: abre bus-reservas y haz doble clic en INICIAR.bat.
-4. Cuando aparezca Started ReservasApplication, abre:
+CON DOCKER (sistema distribuido)
+1. En la carpeta superior: copy .env.example .env y cambia las claves.
+2. docker compose build
+3. docker compose up -d --wait
+4. Abre http://127.0.0.1:8080 y http://127.0.0.1:8080/laboratorio.html
+
+SIN DOCKER (una instancia en memoria, como la v0.3.0)
+1. Haz doble clic en COMPILAR.bat (pruebas y JAR en ejecutable\).
+2. Haz doble clic en INICIAR.bat y deja abierta su consola.
+3. Cuando aparezca Started ReservasApplication, abre:
    http://127.0.0.1:8080
-5. El laboratorio del curso está en:
    http://127.0.0.1:8080/laboratorio.html
-6. Pulsa "Ejecutar las seis demostraciones".
-7. Revisa resultados, hilos, fases y "Dónde leer este escenario en NetBeans".
-8. Pulsa "Descargar evidencia JSON" para conservar la ejecución.
+No uses los dos modos a la vez: ambos ocupan el puerto 8080.
 
 EN NETBEANS
-Cierra el proyecto anterior. File > Open Project (Ctrl+Shift+O).
-Selecciona la carpeta nueva bus-reservas, la que contiene pom.xml.
-Abre Source Packages > pe.edu.reservas > ReservasApplication.java.
-Run File (Shift+F6). Usa el navegador para entrar a las direcciones anteriores.
-No ejecutes al mismo tiempo INICIAR.bat y Run File en el mismo puerto.
+File > Open Project (Ctrl+Shift+O) y selecciona esta carpeta (la que contiene pom.xml).
+Abre Source Packages > pe.edu.reservas > ReservasApplication.java y usa Run File (Shift+F6).
+En Windows, si tu usuario tiene espacios en el nombre, agrega en
+Properties > Run > VM Options:  -Djdk.net.unixdomain.tmpdir=C:\Users\Public
 
-OTRAS PRUEBAS
-Con el servidor activo, abre PRUEBAS_LABORATORIO.bat.
-Para probar 100 solicitudes al mismo asiento, abre PRUEBA_CONCURRENCIA.bat.
-Los archivos de evidencia quedan en evidencias.
-
-PARA RECOMPILAR
-COMPILAR.bat ejecuta las pruebas y actualiza el JAR usado por INICIAR.bat.
-Cambiar Java en NetBeans no modifica automáticamente ese JAR incluido.
+OTRAS PRUEBAS (con el servidor activo)
+PRUEBAS_LABORATORIO.bat   seis demostraciones por HTTP
+PRUEBA_CONCURRENCIA.bat   100 solicitudes al mismo asiento: 1 retención y 99 conflictos
+Los archivos de evidencia quedan en evidencias\.
+Las pruebas de caídas y de rendimiento están en ..\scripts\ (ver ..\README.md).
 
 REQUISITO
-JDK 17 o superior. La primera compilación con Maven necesita internet.
-El JAR y las demostraciones pueden ejecutarse sin internet después de descargar.
+Con Docker: Docker Desktop. Sin Docker: JDK 17 o superior.
+La primera compilación necesita internet para descargar dependencias.
 
 ALCANCE
-Las seis demostraciones cubren los cinco ejemplos de la foto del profesor
-adaptados al bus y añaden productor-consumidor.
-Los datos siguen en memoria: reiniciar borra reservas y opiniones.
-No hay base de datos, pagos reales, RabbitMQ ni modelo actor todavía.
-Lee README.md y docs/LABORATORIO.md para estudiar y sustentar.
+Las seis demostraciones del laboratorio cubren los ejemplos del curso adaptados al
+bus. La v0.4.0 agrega base de datos compartida, balanceo con Nginx, mensajería con
+RabbitMQ (outbox) y un worker idempotente. Pagos y notificaciones son simulados.

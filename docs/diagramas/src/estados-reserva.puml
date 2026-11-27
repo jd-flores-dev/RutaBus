@@ -1,0 +1,26 @@
+@startuml estados-reserva
+!theme plain
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+title RutaBus v0.4.0 — Estados de una reserva
+
+[*] --> RETENIDA : retener\n(asiento libre)
+RETENIDA --> CONFIRMADA : confirmar\n(+ evento en el outbox)
+RETENIDA --> CANCELADA : cancelar
+RETENIDA --> EXPIRADA : vence a los 120 s\n(expirador o al operar)
+CONFIRMADA --> CONFIRMADA : confirmar de nuevo\n(idempotente, sin otro evento)
+CANCELADA --> CANCELADA : cancelar de nuevo\n(idempotente)
+CONFIRMADA --> [*]
+CANCELADA --> [*]
+EXPIRADA --> [*]
+
+note right of RETENIDA
+  Ocupa el asiento.
+  Índice único parcial: como máximo una
+  reserva RETENIDA o CONFIRMADA por asiento.
+end note
+note right of EXPIRADA
+  Confirmar o cancelar una reserva vencida
+  responde 409 y el vencimiento queda guardado.
+end note
+@enduml

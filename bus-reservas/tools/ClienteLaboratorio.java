@@ -39,7 +39,7 @@ public class ClienteLaboratorio {
         Path directorio = Path.of("evidencias"); Files.createDirectories(directorio);
         String nombre = "laboratorio-" + DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS").format(LocalDateTime.now()) + ".json";
         Path archivo = directorio.resolve(nombre);
-        String reporte = "{\"version\":\"0.3.0\",\"exportadoEn\":\"" + Instant.now()
+        String reporte = "{\"version\":\"0.4.0\",\"exportadoEn\":\"" + Instant.now()
             + "\",\"resultados\":[" + String.join(",", resultados) + "]}";
         Files.writeString(archivo, reporte, StandardCharsets.UTF_8);
         System.out.println("Demostraciones verificadas: " + correctas + "/6");

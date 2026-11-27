@@ -1,0 +1,62 @@
+@startuml secuencia-reserva-evento
+!theme plain
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam sequenceMessageAlign left
+title RutaBus v0.4.0 — Retener, confirmar y notificar (outbox → RabbitMQ → worker)
+autonumber
+
+actor Cliente
+participant Nginx
+participant "reservas-n\nServicioReservas\nInventarioPostgres" as R
+database "PostgreSQL\nrutabus" as DB
+participant "PublicadorOutbox\n(cualquier instancia)" as P
+queue "RabbitMQ" as MQ
+participant "notificaciones-\nworker" as W
+database "PostgreSQL\nnotificaciones" as DBN
+
+== Retener ==
+Cliente -> Nginx : POST /api/reservas
+Nginx -> R : round-robin
+R -> DB : BEGIN\nSELECT asiento … FOR UPDATE
+R -> DB : vencer retención si corresponde\ncontar reservas activas del asiento
+alt asiento libre
+  R -> DB : INSERT reserva RETENIDA\n(vence = clock_timestamp() + 120 s)\nCOMMIT
+  R --> Cliente : 201 Created
+else asiento ocupado
+  R -> DB : COMMIT
+  R --> Cliente : 409 Conflict
+end
+
+== Confirmar ==
+Cliente -> Nginx : POST /api/reservas/{id}/confirmacion
+Nginx -> R : round-robin (puede ser otra instancia)
+R -> R : Semaphore (3 permisos) + pago simulado 400 ms\n(sin conexión a la base abierta)
+R -> DB : BEGIN\nSELECT asiento FOR UPDATE\nSELECT reserva FOR UPDATE
+R -> DB : UPDATE reserva → CONFIRMADA\nINSERT evento_outbox (pendiente)\nCOMMIT
+note right of DB : venta y evento en la MISMA\ntransacción: los dos o ninguno
+R --> Cliente : 200 OK
+
+== Publicar (cada 1 s, en cada instancia) ==
+P -> DB : BEGIN\nSELECT pendientes … FOR UPDATE SKIP LOCKED
+P -> MQ : publish (messageId = eventoId,\npersistente, obligatorio)
+MQ --> P : ack del broker
+P -> DB : UPDATE publicado_en\nCOMMIT
+note right of P : si RabbitMQ no responde, el evento\nsigue pendiente y se reintenta
+
+== Consumir ==
+MQ -> W : entrega ReservaConfirmada
+alt mensaje válido
+  W -> DBN : BEGIN\nINSERT evento_procesado … ON CONFLICT
+  alt evento nuevo
+    W -> DBN : INSERT notificacion\nCOMMIT
+    W -> W : log: NOTIFICACIÓN SIMULADA
+  else evento repetido (entrega "al menos una vez")
+    W -> DBN : entregas + 1\nCOMMIT (sin notificar de nuevo)
+  end
+  W --> MQ : ack (después del COMMIT)
+else mensaje inválido (JSON roto, ids distintos)
+  W --> MQ : reject sin reintentos
+  MQ -> MQ : dead-letter → DLQ
+end
+@enduml

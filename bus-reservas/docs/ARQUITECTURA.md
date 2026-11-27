@@ -1,23 +1,31 @@
-# Arquitectura v0.3.0
+# Arquitectura v0.4.0 (módulo bus-reservas)
+
+Los diagramas UML del sistema completo están en `../../docs/diagramas/`:
+componentes, despliegue, secuencia de reserva y evento, clases del dominio y estados.
 
 ## Componentes
 
 ~~~mermaid
 flowchart TD
-    W["Navegador: portal y laboratorio"] -->|"HTTP / JSON"| A["Controladores web"]
-    C["Clientes Java independientes"] -->|"HTTP / JSON"| A
+    W["Navegador: portal y laboratorio"] -->|"HTTP / JSON"| N["Nginx (Compose)"]
+    C["Clientes Java independientes"] -->|"HTTP / JSON"| N
+    N --> A["Controladores web (2 instancias)"]
     A --> R["ServicioReservas"]
     A --> O["ServicioOpiniones"]
     A --> L["ServicioLaboratorio"]
-    R -->|"InventarioReservas"| I["InventarioEnMemoria"]
+    R -->|"InventarioReservas"| I["InventarioEnMemoria | InventarioPostgres"]
+    O -->|"AlmacenOpiniones"| P["OpinionesEnMemoria | OpinionesPostgres"]
     E["Expirador programado"] --> I
+    I -->|"modo postgres"| DB[("PostgreSQL")]
+    PO["PublicadorOutbox"] --> DB
+    PO -->|"AMQP"| MQ["RabbitMQ"]
     L --> X["Experimentos con recursos propios"]
 ~~~
 
-Un backend Spring Boot y Tomcat integrado sirve recursos estáticos y API.
-Es un monolito por capas, ejecutado en un solo proceso JVM.
-Los clientes pueden ejecutarse en el mismo equipo o conectarse por LAN.
-La red local requiere habilitar la dirección de escucha del servidor.
+El mismo código corre en dos modos. En **memoria** es un monolito por capas en una JVM,
+como en v0.3.0. En **postgres** (perfil de Spring) dos o más instancias comparten el
+inventario, las opiniones y el outbox en PostgreSQL. Los puertos `InventarioReservas` y
+`AlmacenOpiniones` permiten cambiar de modo sin tocar el dominio ni los servicios.
 
 ## Capas y archivos
 
@@ -25,8 +33,12 @@ La red local requiere habilitar la dirección de escucha del servidor.
 |---|---|---|
 | Arranque | ReservasApplication | Inicia Spring y el planificador |
 | Dominio | Modelo, InventarioReservas, ErrorReserva | Datos, estados y contrato atómico |
+| Puertos de aplicación | AlmacenOpiniones | Contrato del almacén de opiniones |
 | Aplicación | ServicioReservas, ServicioOpiniones | Casos de uso, capacidad de atención, opiniones |
-| Infraestructura | InventarioEnMemoria, CatalogoViajes, Configuracion | RAM, locks, datos de muestra, beans y vencimiento |
+| Infraestructura (memoria) | InventarioEnMemoria, OpinionesEnMemoria, CatalogoViajes, Configuracion | RAM, locks, datos de muestra, beans y vencimiento |
+| Infraestructura (postgres) | InventarioPostgres, OpinionesPostgres, InicializadorCatalogo, ConfigPostgres | Transacciones, FOR UPDATE, carga única del catálogo |
+| Mensajería | PublicadorOutbox, ConfigRabbit | Outbox → RabbitMQ con confirmación del broker |
+| Esquema | db/migration/V1-V3 (Flyway) | Inventario, opiniones y outbox |
 | Web | ApiController, ApiErrores, RegistroActividad, LaboratorioController | HTTP, validación de formato, estados y registro |
 | Laboratorio | ServicioLaboratorio y Laboratorio* | Orquestación y seis escenarios aislados |
 | Interfaz | static/index.html, app.js, styles.css | Experiencia del viajero |
@@ -34,6 +46,8 @@ La red local requiere habilitar la dirección de escucha del servidor.
 | Clientes | tools/ClienteConcurrente.java, ClienteLaboratorio.java | Procesos HTTP separados |
 
 ## Reglas del inventario
+
+Las mismas reglas en los dos modos. En memoria:
 
 - Exclusividad por viaje y número de asiento.
 - ReentrantLock por asiento, compartido por sus compradores.
@@ -49,6 +63,18 @@ La red local requiere habilitar la dirección de escucha del servidor.
 - El semáforo de atenciones tiene tres permisos por defecto y espera hasta 5 s.
 - No se mantiene el lock del asiento durante la espera artificial del pago.
 - Un lock o semáforo de esta JVM no coordina varias instancias servidor.
+
+En PostgreSQL (InventarioPostgres):
+
+- El lock por asiento es `SELECT … FOR UPDATE` sobre la fila de `asiento`; lo respetan todas las instancias.
+- Segunda defensa: índice único parcial, a lo sumo una reserva RETENIDA o CONFIRMADA por asiento.
+- Orden común de locks: primero el asiento, luego la reserva.
+- Transacciones cortas con TransactionTemplate; ninguna conexión abierta durante el pago simulado.
+- Reloj único: `clock_timestamp()` de la base, en microsegundos.
+- Un rechazo (409) se lanza después del commit para no deshacer un vencimiento.
+- El expirador vence por lotes con `FOR UPDATE SKIP LOCKED`: dos instancias no se bloquean entre sí.
+- El catálogo se carga una sola vez bajo `pg_advisory_xact_lock` y se guarda la fecha base.
+- El semáforo de pagos sigue siendo local: 3 permisos por instancia (capacidad, no exclusividad).
 
 ## Diseño del laboratorio
 
@@ -82,16 +108,20 @@ ServicioOpiniones protege por empresa la edición y el cálculo coherente.
 Un UUID de navegador identifica una opinión editable; no autentica a la persona.
 Los comentarios se insertan mediante textContent.
 
-## Evolución prevista para el final
+## Distribución en v0.4.0
 
-Una implementación PostgreSQL del contrato deberá conservar la atomicidad con
-transacciones cortas y bloqueo de fila o una actualización condicional equivalente.
-Se verificará desde procesos servidor separados.
+- **REST** detrás de Nginx (round-robin). Las rutas del laboratorio se fijan a `reservas-1`
+  porque sus métricas son de una JVM.
+- **Outbox**: confirmar guarda la venta y el evento `ReservaConfirmada` en la misma transacción.
+  `PublicadorOutbox` (en cada instancia, cada 1 s) toma pendientes con `SKIP LOCKED`, publica
+  con confirmación del broker y mensajes obligatorios, y solo entonces marca `publicado_en`.
+  Con RabbitMQ caído se sigue vendiendo; los eventos esperan.
+- **notificaciones-worker** (proyecto aparte, base propia): registra cada `evento_id` con
+  clave primaria y notifica solo la primera vez. Garantía: entrega "al menos una vez" con
+  efecto único. Mensajes inválidos van a una DLQ sin reintentos.
+- **Tolerancia a fallos** medida: caída de una instancia (`docker stop` o `kill`), de
+  RabbitMQ y del worker, sin duplicados ni eventos perdidos.
 
-La confirmación y el evento pendiente se guardarían en una transacción outbox.
-Un publicador enviaría a RabbitMQ; un trabajador independiente deduplicaría los
-eventos y registraría la notificación. Esto todavía no está implementado.
-
-REST es la opción actual de comunicación. gRPC, sockets manuales, Saga,
-Event Sourcing, modelo actor, livelock, discovery y resiliencia requieren
-implementación y decisiones adicionales según la evaluación.
+Una sola copia de PostgreSQL, RabbitMQ y Nginx: el sistema no tolera la caída de la base.
+REST y AMQP son las comunicaciones implementadas; gRPC, Saga, Event Sourcing, modelo actor
+y discovery quedan fuera del alcance.

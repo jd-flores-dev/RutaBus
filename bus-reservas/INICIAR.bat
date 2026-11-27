@@ -7,7 +7,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist "ejecutable\bus-reservas-0.3.0.jar" (
+if not exist "ejecutable\bus-reservas-0.4.0.jar" (
   echo Falta el ejecutable. Ejecuta COMPILAR.bat primero.
   pause
   exit /b 1
@@ -17,5 +17,5 @@ set "JAVA_SOCKET_OPT="
 if defined PUBLIC set JAVA_SOCKET_OPT="-Djdk.net.unixdomain.tmpdir=%PUBLIC%"
 echo Abre http://127.0.0.1:8080 cuando aparezca "Started ReservasApplication".
 echo Deja esta ventana abierta. Para detener: Ctrl+C.
-java %JAVA_SOCKET_OPT% -jar "ejecutable\bus-reservas-0.3.0.jar" %*
+java %JAVA_SOCKET_OPT% -jar "ejecutable\bus-reservas-0.4.0.jar" %*
 pause

@@ -8,6 +8,6 @@ if errorlevel 1 (
   exit /b 1
 )
 if not exist ejecutable mkdir ejecutable
-copy /y "target\bus-reservas-0.3.0.jar" "ejecutable\bus-reservas-0.3.0.jar" >nul
+copy /y "target\bus-reservas-0.4.0.jar" "ejecutable\bus-reservas-0.4.0.jar" >nul
 echo Compilacion y pruebas correctas. Ya puedes ejecutar INICIAR.bat.
 pause

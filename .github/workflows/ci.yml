@@ -1,0 +1,43 @@
+# RutaBus - integracion continua: en cada push y pull request ejecuta todas las pruebas
+# (incluidas las *IT con PostgreSQL y RabbitMQ reales via Testcontainers) y construye las imagenes.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    name: Pruebas (${{ matrix.proyecto }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        proyecto: [bus-reservas, notificaciones-worker]
+    defaults:
+      run:
+        working-directory: ${{ matrix.proyecto }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Pruebas unitarias e *IT
+        run: ./mvnw -B clean verify -Pintegracion
+
+  imagenes:
+    name: Imagenes de Docker Compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configuracion de ejemplo
+        run: cp .env.example .env
+      - name: Validar docker-compose.yml
+        run: docker compose config --quiet
+      - name: Construir imagenes
+        run: docker compose build

@@ -1,0 +1,118 @@
+@startuml clases-dominio
+!pragma layout smetana
+!theme plain
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam classAttributeIconSize 0
+hide empty members
+title RutaBus v0.4.0 — Clases del dominio y sus puertos
+
+package "dominio" {
+  interface InventarioReservas <<puerto>> {
+    + viajes() : List<Viaje>
+    + asientos(viajeId) : List<VistaAsiento>
+    + retener(viajeId, asiento, cliente) : Reserva
+    + consultar(id) : Reserva
+    + confirmar(id) : Reserva
+    + cancelar(id) : Reserva
+    + expirar() : void
+  }
+  class Reserva <<record>> {
+    id : UUID
+    viajeId : String
+    asiento : int
+    cliente : String
+    estado : EstadoReserva
+    creadaEn : Instant
+    venceEn : Instant
+  }
+  class Viaje <<record>> {
+    id : String
+    origen, destino : String
+    fecha : LocalDate
+    salida : LocalTime
+    precio : BigDecimal
+    capacidad : int
+    empresaId, servicio : String
+  }
+  class VistaAsiento <<record>> {
+    numero : int
+    estado : EstadoAsiento
+    venceEn : Instant
+  }
+  class Opinion <<record>> {
+    id : UUID
+    autor : String
+    estrellas : int
+    comentario : String
+    fecha : Instant
+  }
+  enum EstadoReserva {
+    RETENIDA
+    CONFIRMADA
+    CANCELADA
+    EXPIRADA
+  }
+  enum EstadoAsiento {
+    DISPONIBLE
+    RETENIDO
+    VENDIDO
+  }
+  class ErrorReserva <<RuntimeException>> {
+    tipo : Tipo
+  }
+  enum "ErrorReserva.Tipo" as Tipo {
+    INVALIDO
+    NO_ENCONTRADO
+    CONFLICTO
+    SATURADO
+    INTERRUMPIDO
+  }
+}
+
+package "aplicacion" {
+  class ServicioReservas {
+    - pagos : Semaphore
+    + retener(…) : Reserva
+    + confirmar(id) : Reserva
+    + metricas() : Map
+  }
+  class ServicioOpiniones {
+    + consultar(empresaId) : Valoraciones
+    + guardar(…) : Valoraciones
+  }
+  interface AlmacenOpiniones <<puerto>> {
+    + guardar(…) : List<Opinion>
+    + opiniones(empresaId) : List<Opinion>
+  }
+}
+
+package "infraestructura" {
+  class InventarioEnMemoria {
+    ReentrantLock por asiento
+  }
+  class InventarioPostgres {
+    SELECT … FOR UPDATE por asiento
+    evento outbox al confirmar
+  }
+  class OpinionesEnMemoria
+  class OpinionesPostgres {
+    INSERT … ON CONFLICT
+  }
+}
+
+InventarioEnMemoria ..|> InventarioReservas
+InventarioPostgres ..|> InventarioReservas
+OpinionesEnMemoria ..|> AlmacenOpiniones
+OpinionesPostgres ..|> AlmacenOpiniones
+ServicioReservas --> InventarioReservas : usa
+ServicioOpiniones --> AlmacenOpiniones : usa
+InventarioReservas ..> Reserva
+InventarioReservas ..> Viaje
+InventarioReservas ..> VistaAsiento
+Reserva --> EstadoReserva
+VistaAsiento --> EstadoAsiento
+ErrorReserva --> Tipo
+AlmacenOpiniones ..> Opinion
+Reserva "*" --> "1" Viaje : viajeId
+@enduml

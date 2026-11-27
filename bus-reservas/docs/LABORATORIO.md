@@ -1,4 +1,4 @@
-# Guía de lectura y sustentación — v0.3.0
+# Guía de lectura y sustentación del laboratorio — v0.4.0
 
 ## Qué presentar primero
 
@@ -168,7 +168,7 @@ Este ejemplo no demuestra entrega única ante reinicios o fallos de red.
 
 ## Orden recomendado de demostración en clase
 
-1. Arrancar v0.3.0 y comprobar /hola.
+1. Arrancar v0.4.0 (Docker Compose o INICIAR.bat) y comprobar /hola.
 2. Mostrar el portal y explicar el recurso compartido: viaje + asiento.
 3. Ejecutar las seis tarjetas, leyendo resultado, métricas y eventos.
 4. Abrir el archivo y método que indica cada resultado.
@@ -178,23 +178,9 @@ Este ejemplo no demuestra entrega única ante reinicios o fallos de red.
 
 ## Qué queda fuera
 
-La tercera versión no implementa modelo actor, livelock, Exchanger, persistencia
-en BD, mensajería distribuida, pagos reales o balanceo entre varios servidores.
-La comparación secuencial/pool usa tareas independientes con espera simulada;
+El laboratorio sigue siendo local a una JVM: cada experimento crea sus propios recursos y,
+detrás de Nginx, sus rutas se fijan a reservas-1. La persistencia en base de datos, el
+balanceo entre servidores y la mensajería distribuida están en el sistema de la v0.4.0
+(ver ARQUITECTURA.md), no en estos experimentos. No se implementan modelo actor, livelock
+ni Exchanger. La comparación secuencial/pool usa tareas independientes con espera simulada;
 no presenta la serialización de un mismo asiento como un error de rendimiento.
-
-Las pruebas de LAN y la documentación formal final se deben completar con las
-evidencias del equipo y las pautas vigentes del docente.
-
-## Referencias técnicas
-
-- Java 17 ReentrantLock:
-  https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/concurrent/locks/ReentrantLock.html
-- Java 17 ThreadMXBean:
-  https://docs.oracle.com/en/java/javase/17/docs/api/java.management/java/lang/management/ThreadMXBean.html
-- Java 17 CyclicBarrier:
-  https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/concurrent/CyclicBarrier.html
-- Java 17 CountDownLatch:
-  https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/concurrent/CountDownLatch.html
-- Java 17 BlockingQueue:
-  https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/concurrent/BlockingQueue.html

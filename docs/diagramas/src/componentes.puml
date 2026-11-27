@@ -1,0 +1,48 @@
+@startuml componentes
+!pragma layout smetana
+!theme plain
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam componentStyle uml2
+title RutaBus v0.4.0 — Diagrama de componentes
+
+component "Navegador\n(portal y laboratorio)" as Nav
+component "Clientes de prueba\nClienteConcurrente\nPruebaRendimiento" as Cli
+interface "REST\nHTTP/JSON" as REST
+component "Nginx\n(balanceador)" as Nginx
+
+package "bus-reservas  (2 instancias)" {
+  component "Web\nApiController · LaboratorioController\nApiErrores · RegistroActividad" as Web
+  component "Aplicación\nServicioReservas (Semaphore)\nServicioOpiniones" as App
+  component "Dominio\nInventarioReservas · Modelo\nErrorReserva" as Dom
+  component "Infraestructura\nInventarioPostgres · OpinionesPostgres\nInicializadorCatalogo · Expirador" as Inf
+  component "PublicadorOutbox" as Pub
+  component "Laboratorio\n6 demostraciones aisladas" as Lab
+}
+
+package "notificaciones-worker" {
+  component "ConsumidorNotificaciones" as Cons
+  component "ServicioNotificaciones\n(efecto único)" as SN
+}
+
+database "PostgreSQL\nbase rutabus" as DB1
+database "PostgreSQL\nbase notificaciones" as DB2
+queue "RabbitMQ\nrutabus.eventos" as MQ
+queue "Cola de errores\n(DLQ)" as DLQ
+
+Nav --> REST
+Cli --> REST
+REST - Nginx
+Nginx --> Web : HTTP round-robin
+Web --> App
+Web --> Lab
+App --> Dom
+Inf ..|> Dom : implementa\nInventarioReservas
+Inf --> DB1 : JDBC\nSELECT … FOR UPDATE
+Pub --> DB1 : JDBC\noutbox, SKIP LOCKED
+Pub --> MQ : AMQP\nconfirmación del broker
+MQ --> Cons : AMQP\nReservaConfirmada
+Cons --> SN
+SN --> DB2 : JDBC
+MQ ..> DLQ : mensaje inválido\no reintentos agotados
+@enduml

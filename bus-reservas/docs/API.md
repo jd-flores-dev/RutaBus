@@ -1,11 +1,11 @@
-# API v0.3.0
+# API v0.4.0
 
-Base local: `http://127.0.0.1:8080`. Cuerpos y respuestas en JSON, salvo recursos
+Base local: `http://127.0.0.1:8080` (Nginx con Docker Compose, o la instancia única con INICIAR.bat). Cuerpos y respuestas en JSON, salvo recursos
 estáticos de la web. Fechas de vencimiento en UTC (ISO 8601).
 
 | Método | Ruta | Uso | Respuesta normal |
 |---|---|---|---|
-| GET | `/hola` | Instancia y nombre del hilo | 200 |
+| GET | `/hola` | `instancia` (reservas-1, reservas-2 o local), `idArranque`, hilo y versión | 200 |
 | GET | `/atender?cliente=A` | Ejercicio del semáforo, espera artificial de 2 s | 200 |
 | GET | `/api/viajes` | Viajes de ejemplo | 200 |
 | GET | `/api/viajes/{viajeId}/asientos` | Estado de cada asiento | 200 |
@@ -48,7 +48,10 @@ conserva esa fecha histórica, pero la venta no vence.
 | 404 | Viaje, reserva, empresa o escenario inexistente |
 | 409 | Asiento ocupado o transición no permitida |
 | 429 | No se obtuvo permiso en 5 segundos, o hay otro experimento activo |
-| 503 | Interrupción de atención o fallo de una demostración |
+| 503 | Interrupción de atención, fallo de una demostración, o `BD_NO_DISPONIBLE`: la base no responde (con cabecera `Retry-After: 5`) |
+
+Todas las respuestas llevan la cabecera `X-Instancia` con el nombre de la instancia que
+respondió. `/actuator/health` existe solo para los healthcheck internos: Nginx lo oculta.
 
 ```json
 {"codigo":"CONFLICTO","mensaje":"Otro comprador ya retuvo o compro ese asiento."}
@@ -61,7 +64,8 @@ de varios asientos en una operación ni claves de idempotencia al crear reservas
 ## Catálogo y opiniones
 
 GET /api/viajes devuelve 504 salidas: ocho destinos, tres empresas, tres servicios
-y siete fechas a partir del día siguiente al arranque. Cada viaje incluye empresa,
+y siete fechas a partir del día siguiente a la primera carga (en modo postgres, la
+`fecha_base` guardada en la base: todas las instancias muestran las mismas fechas). Cada viaje incluye empresa,
 servicio, capacidad, columnas por fila, comodidades, duración, llegada completa y
 puntos esquemáticos del recorrido. No hay servicios ni precios reales contratables.
 
@@ -110,3 +114,18 @@ recibe 429. Las reservas normales siguen operativas.
 No se guardan resultados permanentemente: el cliente debe exportarlos.
 La versión del portal tiene tres permisos de atención por defecto; el escenario
 semaforo usa siempre su propio Semaphore(3) y diez clientes.
+
+## Efectos asíncronos de confirmar (modo postgres)
+
+`POST /api/reservas/{id}/confirmacion` responde cuando la venta está guardada. En la misma
+transacción queda un evento `ReservaConfirmada` en el outbox; en menos de un segundo se
+publica en RabbitMQ (exchange `rutabus.eventos`, clave `reserva.confirmada`) y el worker
+registra la notificación simulada. Repetir la confirmación no crea otro evento.
+
+Cuerpo del evento (`messageId` del mensaje = `eventoId`):
+
+```json
+{"version":1,"eventoId":"5da82531-…","tipo":"ReservaConfirmada","reservaId":"03ea16ad-…",
+ "cliente":"Ana","viajeId":"LIM-PIU-1-2-D3","asiento":11,"destino":"Piura","empresaId":"brisa",
+ "fecha":"2026-12-01","salida":"15:00","precio":135.00,"confirmadaEn":"2026-11-27T16:47:41.331195Z"}
+```

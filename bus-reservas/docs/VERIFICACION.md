@@ -1,4 +1,34 @@
-# Verificación v0.3.0
+# Verificación
+
+## v0.4.0 — sistema distribuido (27 de noviembre de 2026)
+
+Entorno: PC de pruebas (Windows, 8 hilos, 8 GB RAM), Docker Desktop (Engine 29.9.3, VM WSL2 de
+3.7 GB), Oracle JDK 24.0.1 en el host (compila con release 17) y Temurin 17.0.21 en los
+contenedores. Cada etapa terminó con pruebas en verde y un commit (ver `git log`).
+
+| Etapa | Qué se verificó | Resultado |
+|---|---|---|
+| 0 | Línea base en Windows (`.bat`) | 33/33 pruebas, 1/99, laboratorio 6/6 |
+| 1 | Puntos de cambio sin cambiar comportamiento | 33/33 sin editar pruebas |
+| 2 | Esquema y carga del catálogo | 504 viajes, 18,144 asientos; dos cargas y dos migraciones simultáneas sin duplicar |
+| 3 | `InventarioPostgres` | 8 escenarios de memoria contra PostgreSQL; 100 hilos en dos pools: 1/99; base caída → 503 |
+| 4 | Opiniones en PostgreSQL | 100 opiniones concurrentes desde dos instancias: 100 votos |
+| 5 | Dos instancias detrás de Nginx | 1/99 por Nginx (50 y 50 por instancia); failover `stop`: 0 fallas; `kill`: 11 fallas en ~140 ms; 0 duplicados |
+| 6 | Rendimiento 1 vs 2 instancias | 42 corridas, 0 errores, 0 duplicados (ver `docs/informe/`) |
+| 7 | Outbox | Venta y evento juntos; fallo forzado no deja ni venta sin evento ni evento sin venta |
+| 8 | Publicador a RabbitMQ | 20 ventas con RabbitMQ caído (201/200); los eventos salieron al volver |
+| 9 | Worker idempotente | Duplicado → 1 notificación; inválido → DLQ; worker caído → procesa lo acumulado |
+
+Pruebas automáticas: 33 sin Docker y 40 `*IT` en bus-reservas; 4 `*IT` en notificaciones-worker.
+
+### Verificación final desde cero
+
+_Pendiente: `docker compose down -v`, `build`, `up -d --wait`, `scripts\prueba-e2e.ps1`
+y la matriz oficial de rendimiento. Se completará con los resultados de esa corrida._
+
+---
+
+## v0.3.0 — monolito en memoria
 
 Fecha de la entrega: 19 de octubre de 2026.
 Entorno: Linux, OpenJDK 17.0.20, Maven 3.9.11 y Spring Boot 3.5.16.

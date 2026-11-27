@@ -1,59 +1,53 @@
-# RutaBus v0.3.0
+# RutaBus · servicio de reservas (bus-reservas) v0.4.0
 
-Proyecto Java de reservas concurrentes de pasajes y laboratorio de Programación
-Concurrente y Distribuida. Incluye código completo, pruebas, Maven Wrapper,
-instrucciones y un JAR ejecutable en ejecutable/bus-reservas-0.3.0.jar.
+Servicio Spring Boot de reservas de pasajes y laboratorio de Programación Concurrente
+y Distribuida. Es una de las piezas del sistema distribuido; la guía del sistema
+completo (Docker Compose, dos instancias, RabbitMQ, worker) está en el
+[README de la raíz](../README.md) y en el [manual de despliegue](../docs/DESPLIEGUE.md).
 
-Java 17 como versión de compilación; Spring Boot 3.5.16; Maven 3.9.11.
-No requiere instalar Node, XAMPP ni un servidor Tomcat independiente.
+Java 17 (compilación); Spring Boot 3.5.16; Maven Wrapper incluido.
 
-## Actualizar desde v0.2.0
+## Dos modos de ejecución
 
-1. Conserva tu carpeta anterior como respaldo y detén su servidor.
-2. Extrae el nuevo ZIP completo en otra carpeta. No mezcles archivos ni JAR.
-3. Abre el nuevo INICIAR.bat o importa la nueva carpeta con pom.xml en NetBeans.
-4. Usa solo una forma de arranque a la vez para evitar ocupar dos veces 8080.
-5. Comprueba en /hola que version es 0.3.0. Recarga la web con Ctrl+F5 si hace falta.
+| Modo | Cómo se activa | Inventario y opiniones | Para qué |
+|---|---|---|---|
+| **memoria** (por defecto) | `INICIAR.bat`, NetBeans o `java -jar` | En la RAM de esta JVM, con `ReentrantLock` por asiento | Una sola instancia, laboratorio, pruebas sin Docker |
+| **postgres** | `SPRING_PROFILES_ACTIVE=postgres` (lo usa Docker Compose) | En PostgreSQL, con `SELECT … FOR UPDATE` por asiento | Varias instancias que comparten inventario, outbox y RabbitMQ |
 
-Las reservas y opiniones de la versión anterior no se transfieren: viven en RAM.
-Los cambios locales que hayas hecho por tu cuenta deben conservarse en el respaldo.
+En modo memoria la aplicación no necesita base de datos ni RabbitMQ: el perfil
+`postgres` es el que activa DataSource, Flyway y AMQP.
 
-## Ejecutar con el JAR incluido
+## Ejecutar sin Docker (modo memoria)
 
-Necesitas JDK 17 o superior. Comprueba java -version en una consola.
-
-Desde la carpeta bus-reservas:
+Necesitas JDK 17 o superior (`java -version`). Desde esta carpeta:
 
 ~~~powershell
-.\INICIAR.bat
+.\COMPILAR.bat      # pruebas y JAR en ejecutable\bus-reservas-0.4.0.jar
+.\INICIAR.bat       # deja la consola abierta
 ~~~
 
-También funciona con doble clic. Conserva abierta su consola.
-Espera Started ReservasApplication y abre:
+Espera "Started ReservasApplication" y abre:
 
 - Viajes: http://127.0.0.1:8080
 - Laboratorio: http://127.0.0.1:8080/laboratorio.html
-- Comprobación de versión e hilo: http://127.0.0.1:8080/hola
+- Comprobación de versión, instancia e hilo: http://127.0.0.1:8080/hola
 
-En Linux/macOS:
-
-~~~bash
-./iniciar.sh
-~~~
+No se puede usar a la vez que el sistema de Docker Compose: ambos usan el puerto 8080.
+En Linux o macOS: `./iniciar.sh`.
 
 ## Abrir y ejecutar en NetBeans
 
-1. Cierra el proyecto anterior en el IDE.
-2. File → Open Project (Ctrl+Shift+O).
-3. Selecciona la nueva carpeta bus-reservas que contiene pom.xml.
-4. Espera que Maven resuelva las dependencias; necesita internet la primera vez.
-5. Source Packages → pe.edu.reservas → ReservasApplication.java → Run File.
-6. Abre el navegador. La salida de NetBeans permanece activa mientras sirve la web.
+1. File → Open Project (Ctrl+Shift+O) y selecciona esta carpeta (la que contiene pom.xml).
+2. Espera que Maven resuelva las dependencias; necesita internet la primera vez.
+3. Source Packages → pe.edu.reservas → ReservasApplication.java → Run File.
+4. En Windows, si el usuario tiene espacios en el nombre, agrega en
+   Properties → Run → VM Options: `-Djdk.net.unixdomain.tmpdir=C:\Users\Public`
+   (ver la sección de Windows más abajo).
 
-Si aparece [unloadable], ejecuta .\mvnw.cmd -U clean verify desde esa carpeta y
+Si aparece [unloadable], ejecuta `.\mvnw.cmd -U clean verify` desde esta carpeta y
 revisa los errores reales. No cambies versiones de dependencias sin diagnóstico.
 
-## Qué incorpora esta tercera versión
+## Laboratorio de concurrencia
 
 El portal de viajes conserva destinos, empresas, servicios, horarios, precios,
 recorrido esquemático, asientos y opiniones. La nueva parte técnica está en
@@ -142,7 +136,8 @@ Un backend Spring Boot con Tomcat integrado sirve HTML/CSS/JavaScript y una
 API HTTP JSON. El servidor es un proceso Java; navegador y clientes de carga
 son procesos independientes.
 
-El inventario usa ConcurrentHashMap y un ReentrantLock por viaje/asiento.
+En modo memoria, el inventario usa ConcurrentHashMap y un ReentrantLock por viaje/asiento;
+en modo postgres, la fila del asiento bloqueada con SELECT … FOR UPDATE.
 Comprobar y asignar se ejecutan dentro de la misma sección crítica.
 Las retenciones duran 120 segundos por defecto; no se mantiene un lock
 adquirido durante esos dos minutos. El estado se comprueba al operar y con
@@ -224,30 +219,30 @@ java "-Djdk.net.unixdomain.tmpdir=$env:PUBLIC" tools\ClienteConcurrente.java
 
 En Linux, macOS y Docker no hace falta.
 
-## Lo que sigue pendiente
+## Qué agrega la versión 0.4.0 (modo postgres)
 
-Esta versión cubre los cinco escenarios de la fotografía y añade el patrón de
-cola y una comparación local de tiempos. No representa la entrega final completa
-ni acredita por sí sola todas las exigencias de los PDFs del curso.
+- `InventarioPostgres`: el lock por asiento es `SELECT … FOR UPDATE`; un índice único
+  parcial impide dos reservas activas por asiento aunque fallara el código Java.
+- `OpinionesPostgres`: una opinión por navegador con `INSERT … ON CONFLICT`.
+- Outbox: la confirmación y su evento `ReservaConfirmada` se guardan en la misma transacción;
+  `PublicadorOutbox` los envía a RabbitMQ con confirmación del broker.
+- `/hola` y la cabecera `X-Instancia` dicen qué instancia respondió detrás de Nginx.
+- Un fallo de base de datos responde 503 `BD_NO_DISPONIBLE`, nunca un 500 genérico.
 
-Pendiente: PostgreSQL, transacciones entre procesos servidor, RabbitMQ,
-notificaciones independientes, outbox, tolerancia a fallos distribuida y
-evidencia desde distintas PCs. No están implementados modelo actor, una
-demostración de livelock, gRPC, sockets TCP/UDP manuales, Saga, Event Sourcing,
-Service Discovery, Load Balancing o Circuit Breaker.
+Pruebas: `.\mvnw.cmd clean verify` (33, sin Docker) y `.\mvnw.cmd clean verify -Pintegracion`
+(además 40 *IT con PostgreSQL y RabbitMQ reales mediante Testcontainers).
 
-No hay autenticación ni autorización por cuenta; conocer el UUID de una
-reserva permite operar sobre ella. No hay pagos reales ni idempotencia de
-cobros externos. Reiniciar borra reservas y opiniones.
-Los locks locales no coordinan inventarios de dos servidores distintos.
+## Límites
 
-## Trabajo del equipo
+No hay autenticación ni autorización por cuenta: conocer el UUID de una reserva
+permite operar sobre ella. No hay pagos reales. En modo memoria, reiniciar borra
+reservas y opiniones, y los locks de una JVM no coordinan a otra instancia; para eso
+existe el modo postgres. No están implementados modelo actor, livelock, gRPC, sockets
+TCP/UDP manuales, Saga, Event Sourcing ni Service Discovery.
 
-Maven permite abrir el mismo código en NetBeans o en otros IDEs.
-El ZIP no publica un repositorio en GitHub. Se versionan pom.xml, wrappers,
-src, tools, scripts y docs; .gitignore excluye compilados y el JAR incluido.
+## Documentación
 
-Para estudiar: docs/LABORATORIO.md.
-Para componentes y límites: docs/ARQUITECTURA.md.
-Para rutas y cuerpos JSON: docs/API.md.
-Para resultados ejecutados: docs/VERIFICACION.md.
+- Estudio y sustentación del laboratorio: docs/LABORATORIO.md.
+- Componentes, capas y reglas: docs/ARQUITECTURA.md.
+- Rutas y cuerpos JSON: docs/API.md.
+- Resultados ejecutados: docs/VERIFICACION.md y evidencias/.
