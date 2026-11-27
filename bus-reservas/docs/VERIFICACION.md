@@ -39,7 +39,11 @@ Pruebas automáticas: 33 sin Docker y 40 `*IT` en bus-reservas; 4 `*IT` en notif
 Evidencias: `evidencias/e2e-20261127-123207.txt`, `e2e-20261127-123529.txt`,
 `failover-20261127-123258.*` y `laboratorio-20261127-123532-429.json`.
 
-La matriz oficial de rendimiento sobre esta versión se registra en `rendimiento/resultados/`.
+Matriz oficial de rendimiento sobre esta versión (`rendimiento/resultados/20261127-143523/`,
+37 min, plan Equilibrado, PC conectada a la corriente): 42 corridas, 0 errores, 0 retenciones
+huérfanas, 0 duplicados y 0 eventos pendientes al terminar. Escenario A: 1.01× a 1.19× con dos
+instancias (cuello de botella en PostgreSQL, hasta 97 % de su CPU). Escenario B: 7.2 → 14.8
+confirmaciones/s (2.06×). Análisis en `docs/informe/analisis-rendimiento.md`.
 
 ---
 

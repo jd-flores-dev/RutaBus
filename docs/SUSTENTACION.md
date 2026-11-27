@@ -19,7 +19,7 @@ comando, el momento de la caída y el resultado final, sin las esperas.
 | 2:50 – 3:30 | 40 s | Comunicación y distribución (20 %) | `/hola` repetido; luego `prueba-failover.ps1 -Modo kill` (recortado) | Se mata `reservas-1` en plena carga: el servicio sigue con `reservas-2`; solo fallan las solicitudes que estaban en curso (13 de 10,892, en unos 150 ms) y **no hay asientos duplicados**. Con `docker stop`, 0 fallas. |
 | 3:30 – 4:10 | 40 s | Comunicación y distribución (20 %) | `prueba-rabbit-caido.ps1` (recortado) y el diagrama de secuencia | Patrón outbox: la venta y su evento en la misma transacción. Con RabbitMQ apagado se vendieron 20 pasajes; los eventos esperaron y salieron solos al volver. |
 | 4:10 – 4:35 | 25 s | Comunicación y distribución (20 %) | `docker compose logs notificaciones-worker` y la consulta `entregas=2, notificaciones=1` | Entrega "al menos una vez": un evento puede llegar repetido. El worker registra cada `evento_id` con clave primaria y notifica una sola vez. Un mensaje inválido va a la cola de errores. |
-| 4:35 – 5:25 | 50 s | Estrés y rendimiento (15 %) | `fig3-throughput.png`, `fig5-confirmaciones.png` y la tabla de CPU | 1, 10, 50 y 100 usuarios, 3 repeticiones, 1 contra 2 instancias. Con pagos, dos instancias confirman 2.2× más. Sin contención, solo 1.1×, porque el cuello de botella pasa a PostgreSQL (89 % de su CPU). Cero errores y cero duplicados en 42 corridas. |
+| 4:35 – 5:25 | 50 s | Estrés y rendimiento (15 %) | `fig3-throughput.png`, `fig5-confirmaciones.png` y la tabla de CPU | 1, 10, 50 y 100 usuarios, 3 repeticiones, 1 contra 2 instancias. Con pagos, dos instancias confirman el doble (7.2 → 14.8 por segundo). Sin contención, solo 1.2×, porque el cuello de botella pasa a PostgreSQL (hasta 97 % de su CPU). Cero errores y cero duplicados en 42 corridas. |
 | 5:25 – 6:05 | 40 s | Repositorio + manual (15 %) | GitHub: README → `docs/DESPLIEGUE.md`; terminal: `docker compose up -d --wait` (todo `healthy`) | Cualquiera clona el repositorio, copia `.env` y levanta todo con un comando. El manual cubre requisitos, verificación y solución de problemas. 77 pruebas automáticas con PostgreSQL y RabbitMQ reales. |
 | 6:05 – 6:30 | 25 s | Informe (10 %) y cierre | README: "Límites conocidos" | Límites honestos: una sola copia de PostgreSQL y RabbitMQ, sin autenticación, pagos simulados. Siguiente paso: réplica de la base. El detalle está en el informe. |
 
@@ -94,7 +94,7 @@ Limita la capacidad de pagos de cada instancia (3), no la exclusividad del asien
 instancias el límite total es 6. Eso es justamente lo que mide el escenario B de rendimiento.
 
 **¿Por qué dos instancias no duplican el rendimiento del escenario A?**
-Porque comparten la misma PostgreSQL, que con 1 CPU llega al 89 %. El cuello de botella se
+Porque comparten la misma PostgreSQL, que con 1 CPU llega al 97 %. El cuello de botella se
 traslada a la base. Para escalar más habría que escalar la base (réplicas de lectura, más CPU).
 
 **¿Qué pasa si cae Nginx o PostgreSQL?**

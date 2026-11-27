@@ -78,8 +78,9 @@ Con el sistema levantado (`docker compose up -d --wait`):
   45 ventas confirmadas = 45 eventos = 45 notificaciones.
 - **0 duplicados** en todas las pruebas, incluida la caída abrupta de una instancia bajo carga
   (13 fallas en ~150 ms de 10,892 solicitudes; 0 fallas con apagado ordenado).
-- **Escenario con pagos:** dos instancias confirman **2.2×** más por segundo que una (6.6 → 14.3/s).
-- **Escenario sin contención:** la ganancia es de 1.1× porque el cuello de botella pasa a PostgreSQL.
+- **Escenario con pagos:** dos instancias confirman **2.06×** más por segundo que una (7.2 → 14.8/s).
+- **Escenario sin contención:** la ganancia es de 1.15-1.19× porque el cuello de botella pasa a
+  PostgreSQL (97 % de su CPU). Cero errores y cero duplicados en 42 corridas.
   El análisis está en [docs/informe/analisis-rendimiento.md](docs/informe/analisis-rendimiento.md).
 
 ![Confirmaciones por segundo](docs/informe/figuras/fig5-confirmaciones.png)

@@ -1,8 +1,9 @@
 # Esquema del informe final
 
 Sigue la estructura del informe parcial. Cada sección indica qué escribir, qué figuras o tablas
-usar y de dónde salen los datos. Las cifras marcadas con ⟳ se **actualizan con la corrida
-oficial** de la Etapa 10 (verificación desde cero y matriz de rendimiento final).
+usar y de dónde salen los datos. Todas las cifras son de la **versión final**: la verificación
+desde cero (`bus-reservas/docs/VERIFICACION.md`) y la corrida oficial de rendimiento
+`rendimiento/resultados/20261127-143523/`.
 
 ## Ficha
 
@@ -17,8 +18,8 @@ PostgreSQL, RabbitMQ, patrón outbox, idempotencia*). Debe incluir:
 
 - **Problema:** exclusividad de un asiento cuando varios servidores atienden a la vez.
 - **Solución:** bloqueo de fila en PostgreSQL, balanceo con Nginx, outbox → RabbitMQ y consumidor idempotente.
-- **Resultados:** 1/99 con dos instancias; 0 duplicados en todas las pruebas; 2.2× en confirmaciones
-  con dos instancias y 1.1× sin contención (cuello de botella en la base) ⟳.
+- **Resultados:** 1/99 con dos instancias; 0 duplicados en todas las pruebas; 2.06× en confirmaciones
+  con dos instancias (7.2 → 14.8 por segundo) y 1.15-1.19× sin contención (cuello de botella en la base).
 
 ## 1. Planteamiento del problema
 
@@ -99,13 +100,13 @@ PostgreSQL, RabbitMQ, patrón outbox, idempotencia*). Debe incluir:
   - Orden de configuraciones alternado; 30 s de calentamiento de la JVM descartados; 5 s de rampa
     descartados; 30 s de medición.
   - Métricas: latencia media, p50, p95, p99, throughput, errores (5xx y timeouts); 409 y 429 aparte.
-- **Entorno de prueba:** tabla a partir de `rendimiento/resultados/<fecha>/entorno.txt` ⟳.
+- **Entorno de prueba:** tabla a partir de `rendimiento/resultados/20261127-143523/entorno.txt`.
 
 ## 6. Resultados
 
-- **Tabla 1 — Rendimiento, escenario A** (de `docs/informe/tabla-rendimiento.md`) ⟳.
-- **Tabla 2 — Rendimiento, escenario B** ⟳.
-- **Figuras** (todas de `docs/informe/figuras/`) ⟳: latencia media (fig1), p95 (fig2),
+- **Tabla 1 — Rendimiento, escenario A** (de `docs/informe/tabla-rendimiento.md`).
+- **Tabla 2 — Rendimiento, escenario B**.
+- **Figuras** (todas de `docs/informe/figuras/`): latencia media (fig1), p95 (fig2),
   throughput (fig3), tasa de errores (fig4) y confirmaciones por segundo (fig5).
 - **Tabla 3 — Tolerancia a fallos:**
 
@@ -125,9 +126,11 @@ PostgreSQL, RabbitMQ, patrón outbox, idempotencia*). Debe incluir:
 
 Base: `docs/informe/analisis-rendimiento.md`.
 
-- El cuello de botella pasa de la instancia (82-92 % de su CPU) a PostgreSQL (89 %) con dos
+- El cuello de botella pasa de la instancia (83-87 % de su CPU) a PostgreSQL (hasta 97 %) con dos
   instancias: tabla de CPU.
 - El escenario B escala casi 2× porque su límite es el semáforo por instancia, no la CPU.
+- Comparación con la corrida de la Etapa 6, antes de RabbitMQ y del worker: las conclusiones se
+  mantienen, pero los valores absolutos de A bajan entre 8 % y 17 % por los dos contenedores extra.
 - `stop` frente a `kill`: apagado ordenado contra solicitudes en curso; los 409 posteriores muestran
   la incertidumbre de un POST sin respuesta.
 - Defensa en profundidad: sin `FOR UPDATE` el índice rechazó 73 inserciones; con él, 0.
