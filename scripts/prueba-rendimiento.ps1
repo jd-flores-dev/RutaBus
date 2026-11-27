@@ -4,7 +4,7 @@
 #   .\scripts\prueba-rendimiento.ps1 -Rapida     # comprobacion corta (1 usuario, 1 repeticion)
 #
 # Requiere el sistema levantado: docker compose up -d --wait
-# ATENCION: antes de cada corrida vacia la tabla reserva de la base de Docker Compose
+# ATENCION: antes de cada corrida vacia las tablas reserva y evento_outbox de la base de Docker Compose
 # (para que todas las corridas empiecen igual). No toca el catalogo ni las opiniones.
 #
 # Resultado en rendimiento\resultados\<fecha>\:
@@ -85,7 +85,7 @@ function Invoke-Carga([string] $config, [string] $escenario, [int] $usuarios, [i
 function Invoke-Corrida([string] $config, [string] $escenario, [int] $usuarios, [int] $rep) {
     $etiqueta = "$config,$escenario,$usuarios,$rep"
     Set-Content -Path $marca -Value $etiqueta
-    Invoke-Sql 'TRUNCATE reserva' | Out-Null
+    Invoke-Sql 'TRUNCATE reserva, evento_outbox' | Out-Null
     Write-Host "-- $config | escenario $escenario | $usuarios usuarios | repeticion $rep"
     Invoke-Carga $config $escenario $usuarios $rep $Rampa $Medicion $salida
     Start-Sleep -Seconds 2   # deja terminar respuestas tardias antes del control
@@ -117,7 +117,7 @@ Repeticiones: $Repeticiones | Usuarios A: $($Usuarios -join ', ') | Usuarios B: 
 Rampa descartada: $Rampa s | Medicion: $Medicion s | Pausa: $Pausa s
 Calentamiento de la JVM tras cada cambio de configuracion: $Calentamiento s con 10 usuarios (escenario A, descartado)
 Orden de configuraciones: se alterna en cada repeticion
-Antes de cada corrida: TRUNCATE reserva
+Antes de cada corrida: TRUNCATE reserva, evento_outbox
 "@
 
     # docker stats cada 5 s, etiquetado con la corrida en curso.
@@ -145,7 +145,7 @@ Antes de cada corrida: TRUNCATE reserva
                 Set-Configuracion $config
                 Write-Host "   Calentamiento de la JVM: $Calentamiento s (descartado)"
                 Set-Content -Path $marca -Value 'calentamiento'
-                Invoke-Sql 'TRUNCATE reserva' | Out-Null
+                Invoke-Sql 'TRUNCATE reserva, evento_outbox' | Out-Null
                 Invoke-Carga "calentamiento-$config" 'A' 10 $rep 0 $Calentamiento (Join-Path $salida 'calentamiento') | Out-Null
                 foreach ($u in $Usuarios) { Invoke-Corrida $config 'A' $u $rep }
                 foreach ($u in $UsuariosB) { Invoke-Corrida $config 'B' $u $rep }

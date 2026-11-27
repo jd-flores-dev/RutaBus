@@ -177,8 +177,35 @@ public final class InventarioPostgres implements InventarioReservas {
         return cambiarEstado(id, actual -> {
             if (actual.estado() == EstadoReserva.CONFIRMADA) return Resultado.ok(actual);
             if (actual.estado() != EstadoReserva.RETENIDA) return Resultado.rechazar("La retencion ya no esta vigente.");
-            return Resultado.ok(actualizar(id, EstadoReserva.CONFIRMADA));
+            Reserva confirmada = actualizar(id, EstadoReserva.CONFIRMADA);
+            // Outbox: el evento se guarda en ESTA misma transaccion. O se guardan venta y evento,
+            // o ninguno de los dos. El envio a RabbitMQ ocurre despues (PublicadorOutbox).
+            registrarEventoConfirmada(id);
+            return Resultado.ok(confirmada);
         });
+    }
+
+    /** Evento ReservaConfirmada con los datos que necesita la notificacion, armado en la base. */
+    private void registrarEventoConfirmada(UUID reservaId) {
+        jdbc.update("""
+            WITH nuevo AS (SELECT gen_random_uuid() AS id)
+            INSERT INTO evento_outbox (id, tipo, agregado_id, payload)
+            SELECT nuevo.id, 'ReservaConfirmada', r.id, jsonb_build_object(
+                'version', 1,
+                'eventoId', nuevo.id,
+                'tipo', 'ReservaConfirmada',
+                'reservaId', r.id,
+                'cliente', r.cliente,
+                'viajeId', r.viaje_id,
+                'asiento', r.asiento,
+                'destino', v.destino,
+                'empresaId', v.empresa_id,
+                'fecha', v.fecha,
+                'salida', to_char(v.salida, 'HH24:MI'),
+                'precio', v.precio,
+                'confirmadaEn', to_char(r.actualizada_en AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+            FROM nuevo, reserva r JOIN viaje v ON v.id = r.viaje_id
+            WHERE r.id = ?""", reservaId);
     }
 
     @Override public Reserva cancelar(UUID id) {

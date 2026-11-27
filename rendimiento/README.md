@@ -16,7 +16,7 @@ con 1, 10, 50 y 100 usuarios concurrentes y 3 repeticiones de cada punto.
 .\scripts\prueba-rendimiento.ps1           # matriz completa, unos 35 minutos
 ```
 
-La matriz **vacía la tabla `reserva`** de la base de Docker Compose antes de cada corrida,
+La matriz **vacía las tablas `reserva` y `evento_outbox`** de la base de Docker Compose antes de cada corrida,
 para que todas empiecen en el mismo estado. El catálogo y las opiniones no se tocan.
 
 ## Qué se mide
