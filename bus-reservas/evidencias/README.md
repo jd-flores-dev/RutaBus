@@ -23,6 +23,13 @@ El navegador descarga el JSON a la carpeta de descargas del equipo.
     Los 11 409 posteriores son retenciones cuyo resultado el cliente no llegó a conocer:
     quedaron activas hasta vencer, sin duplicar asientos.
   - Los .csv tienen cada solicitud: ms desde el inicio, operación, estado e instancia.
+- Verificación final de la v0.4.0, desde cero (`docker compose down -v`):
+  - e2e-20261127-123207.txt: primera prueba estricta de extremo a extremo.
+  - failover-20261127-123258.*: `docker kill` bajo carga; 10,892 solicitudes,
+    13 fallas en unos 150 ms y 0 duplicados.
+  - e2e-20261127-123529.txt: prueba estricta final, después de las caídas de una
+    instancia, RabbitMQ y el worker: 45 ventas = 45 eventos = 45 notificaciones.
+  - laboratorio-20261127-123532-429.json: las 6 demostraciones por Nginx.
 
 Los tiempos son propios de la máquina y la carga de esa ejecución.
 Para el informe del grupo, genera tus propias evidencias y capturas en el

@@ -74,8 +74,10 @@ Con el sistema levantado (`docker compose up -d --wait`):
 ## Resultados principales
 
 - **1/99** con 100 solicitudes simultáneas al mismo asiento, repartidas entre dos instancias.
+- **Verificación final desde cero:** tras caídas de una instancia, de RabbitMQ y del worker,
+  45 ventas confirmadas = 45 eventos = 45 notificaciones.
 - **0 duplicados** en todas las pruebas, incluida la caída abrupta de una instancia bajo carga
-  (11 fallas en ~140 ms de 6,736 solicitudes; 0 fallas con apagado ordenado).
+  (13 fallas en ~150 ms de 10,892 solicitudes; 0 fallas con apagado ordenado).
 - **Escenario con pagos:** dos instancias confirman **2.2×** más por segundo que una (6.6 → 14.3/s).
 - **Escenario sin contención:** la ganancia es de 1.1× porque el cuello de botella pasa a PostgreSQL.
   El análisis está en [docs/informe/analisis-rendimiento.md](docs/informe/analisis-rendimiento.md).

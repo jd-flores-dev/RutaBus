@@ -1,0 +1,27 @@
+﻿RutaBus - prueba de extremo a extremo - 2026-11-27 12:35:07
+Modo: estricto (base nueva)
+1. Salud de los servicios
+  [OK] postgres esta healthy
+  [OK] rabbitmq esta healthy
+  [OK] reservas-1 esta healthy
+  [OK] reservas-2 esta healthy
+  [OK] notificaciones-worker esta healthy
+  [OK] nginx esta healthy
+2. Version y reparto entre instancias (/hola x6)
+  [OK] Responden: reservas-1, reservas-2
+  [OK] Version: 0.4.0
+3. 100 solicitudes al mismo asiento por Nginx (ClienteConcurrente)
+  [OK] 1/99: Retenciones creadas (201): 1 | Conflictos (409): 99 | Otros errores: 0 | Atendidas por instancia: {reservas-1=50, reservas-2=50}
+4. 10 ventas -> eventos -> notificaciones
+  [OK] Retener/confirmar en LIM-PIU-1-3-D4: 201/200 x10
+  [OK] Outbox: 10 eventos, 10 publicados; notificaciones de estas ventas: 10 (en 579 ms tras la ultima venta)
+5. Efecto unico ante un evento repetido
+  [OK] Evento reenviado: entregas=2, notificaciones=1
+6. Consultas de control
+  [OK] Asientos con dos reservas activas: 0
+  [OK] Eventos pendientes en el outbox: 0
+  [OK] Eventos del outbox: 45 = procesados por el worker: 45 = notificaciones: 45
+  [OK] Ventas confirmadas: 45 = notificaciones: 45
+  [INFO] Cola de errores: notificaciones.reserva-confirmada.dlq 0
+
+RESULTADO: todas las comprobaciones pasaron.

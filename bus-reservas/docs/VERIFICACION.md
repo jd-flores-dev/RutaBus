@@ -23,8 +23,23 @@ Pruebas automáticas: 33 sin Docker y 40 `*IT` en bus-reservas; 4 `*IT` en notif
 
 ### Verificación final desde cero
 
-_Pendiente: `docker compose down -v`, `build`, `up -d --wait`, `scripts\prueba-e2e.ps1`
-y la matriz oficial de rendimiento. Se completará con los resultados de esa corrida._
+27 de noviembre de 2026, con el commit `578f11a`. Se ejecutó `docker compose down -v`
+(volúmenes borrados) y luego `build` y `up -d --wait`: los 6 servicios quedaron `healthy` en 70 s.
+
+| Paso | Resultado |
+|---|---|
+| Arranque sobre volúmenes vacíos | `01-bases.sh` creó la base del worker; una instancia aplicó V1-V3 y la otra las encontró al día; 504 viajes y 18,144 asientos |
+| `prueba-e2e.ps1 -Estricto` (1.ª) | Todo OK: 1/99 por Nginx (50 y 50), 10 ventas → 10 eventos → 10 notificaciones, evento repetido con `entregas=2` y 1 notificación |
+| `prueba-failover.ps1 -Modo kill` | 10,892 solicitudes; 13 fallas (11 respuestas 502 y 2 sin respuesta) en unos 150 ms; 0 duplicados; `reservas-1` volvió a la rotación |
+| `prueba-rabbit-caido.ps1` | 20 ventas 201/200 con RabbitMQ detenido; 20 eventos pendientes; publicados 31 s después de iniciarlo |
+| Worker detenido | 5 ventas 201/200; 5 mensajes en cola; procesados 25 s después de iniciarlo |
+| `prueba-e2e.ps1 -Estricto` (final) | Todo OK. **45 ventas confirmadas = 45 eventos = 45 notificaciones**; 0 duplicados; 0 pendientes; DLQ vacía |
+| `PRUEBAS_LABORATORIO.bat` por Nginx | 6/6 |
+
+Evidencias: `evidencias/e2e-20261127-123207.txt`, `e2e-20261127-123529.txt`,
+`failover-20261127-123258.*` y `laboratorio-20261127-123532-429.json`.
+
+La matriz oficial de rendimiento sobre esta versión se registra en `rendimiento/resultados/`.
 
 ---
 

@@ -111,14 +111,15 @@ PostgreSQL, RabbitMQ, patrón outbox, idempotencia*). Debe incluir:
 
   | Falla | Solicitudes | Fallas | Duplicados | Recuperación |
   |---|---|---|---|---|
-  | `docker stop` de una instancia | 5,356 | 0 | 0 | Inmediata |
-  | `docker kill` de una instancia | 6,736 | 11 (0.16 %) en ~140 ms | 0 | Inmediata |
-  | RabbitMQ detenido | 20 ventas 201/200 | 0 | 0 | Eventos publicados 27 s después de reiniciar RabbitMQ |
-  | Worker detenido | 5 ventas 201/200 | 0 | 0 | Procesados 22 s después de reiniciarlo |
+  | `docker stop` de una instancia (Etapa 5) | 5,356 | 0 | 0 | Inmediata |
+  | `docker kill` de una instancia (verificación final) | 10,892 | 13 (0.12 %) en ~150 ms | 0 | Inmediata |
+  | RabbitMQ detenido (verificación final) | 20 ventas 201/200 | 0 | 0 | Eventos publicados 31 s después de reiniciar RabbitMQ |
+  | Worker detenido (verificación final) | 5 ventas 201/200 | 0 | 0 | Procesados 25 s después de reiniciarlo |
 
 - **Tabla 4 — Exclusividad:** 1/99 en memoria, con dos pools contra PostgreSQL y por Nginx con
   dos instancias (50 y 50).
-- **Verificación final desde cero:** consultas de control de `scripts/prueba-e2e.ps1` ⟳.
+- **Verificación final desde cero** (`bus-reservas/docs/VERIFICACION.md`): tras todas las caídas,
+  45 ventas confirmadas = 45 eventos = 45 notificaciones; 0 duplicados; 0 eventos pendientes.
 
 ## 7. Análisis de resultados
 
