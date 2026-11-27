@@ -38,7 +38,7 @@ Después ejecuta `wsl --shutdown` y vuelve a abrir Docker Desktop.
 ## 2. Configuración
 
 ```powershell
-git clone <url-del-repositorio> RutaBus
+git clone https://github.com/jd-flores-dev/RutaBus.git RutaBus
 cd RutaBus
 copy .env.example .env
 notepad .env
