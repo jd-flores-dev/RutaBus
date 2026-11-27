@@ -19,7 +19,7 @@ import pe.edu.reservas.aplicacion.ServicioOpiniones;
 import pe.edu.reservas.dominio.InventarioReservas;
 
 /**
- * reservas.almacen elige donde vive el inventario.
+ * reservas.almacen elige donde viven inventario y opiniones.
  * - "memoria" (por defecto): una sola JVM, como en v0.3.0.
  * - "postgres": compartido por todas las instancias; lo activa el perfil "postgres"
  *   (beans en ConfigPostgres).
@@ -40,8 +40,8 @@ public class Configuracion {
         }
     }
 
-    // Etapa 4 lleva las opiniones a PostgreSQL; mientras tanto viven en RAM en ambos modos.
-    @Bean AlmacenOpiniones opinionesEnMemoria() { return new OpinionesEnMemoria(); }
+    @Bean @ConditionalOnProperty(name = ALMACEN, havingValue = "memoria", matchIfMissing = true)
+    AlmacenOpiniones opinionesEnMemoria() { return new OpinionesEnMemoria(); }
 
     @Bean @ConditionalOnProperty(name = ALMACEN, havingValue = "memoria", matchIfMissing = true)
     InventarioReservas inventarioEnMemoria(@Value("${reservas.retencion-segundos}") long segundos) {

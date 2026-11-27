@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import pe.edu.reservas.aplicacion.AlmacenOpiniones;
 import pe.edu.reservas.dominio.InventarioReservas;
 
 /** Beans del perfil "postgres". Flyway ya aplico db/migration antes de crearlos. */
@@ -30,5 +31,10 @@ class ConfigPostgres {
             InicializadorCatalogo.CatalogoCargado catalogo,
             @Value("${reservas.retencion-segundos}") long segundos) {
         return new InventarioPostgres(jdbc, transacciones, catalogo.viajes(), Duration.ofSeconds(segundos));
+    }
+
+    @Bean @ConditionalOnProperty(name = Configuracion.ALMACEN, havingValue = "postgres")
+    AlmacenOpiniones opinionesPostgres(JdbcTemplate jdbc, PlatformTransactionManager transacciones) {
+        return new OpinionesPostgres(jdbc, transacciones);
     }
 }

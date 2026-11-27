@@ -72,6 +72,21 @@ class ApiPostgresIT {
         assertEquals(404, enviar("GET", "/api/reservas/" + UUID.randomUUID(), null).statusCode());
     }
 
+    @Test void opinionesSeGuardanEnLaBaseYSeActualizanPorEmpresa() throws Exception {
+        String clienteId = UUID.randomUUID().toString();
+        String cuerpo = "{\"clienteId\":\"" + clienteId + "\",\"autor\":\"Ana\",\"estrellas\":5,\"comentario\":\"Buen viaje\"}";
+        var creada = enviar("POST", "/api/empresas/costa/opiniones", cuerpo);
+        assertEquals(200, creada.statusCode());
+        assertEquals(1, json.readTree(creada.body()).get("total").asInt());
+        var editada = enviar("POST", "/api/empresas/costa/opiniones", cuerpo.replace("\"estrellas\":5", "\"estrellas\":4"));
+        assertEquals(1, json.readTree(editada.body()).get("total").asInt());
+        assertEquals(4.0, json.readTree(editada.body()).get("promedio").asDouble());
+        var empresas = json.readTree(enviar("GET", "/api/empresas", null).body());
+        assertEquals(3, empresas.size());
+        assertEquals(400, enviar("POST", "/api/empresas/costa/opiniones", cuerpo.replace("\"estrellas\":5", "\"estrellas\":4.5")).statusCode());
+        assertEquals(404, enviar("GET", "/api/empresas/no-existe/opiniones", null).statusCode());
+    }
+
     @Test void cienSolicitudesHttpSoloCreanUnaReserva() throws Exception {
         ExecutorService hilos = Executors.newFixedThreadPool(32);
         CountDownLatch inicio = new CountDownLatch(1);
