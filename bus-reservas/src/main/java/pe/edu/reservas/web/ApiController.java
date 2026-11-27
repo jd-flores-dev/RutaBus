@@ -2,6 +2,7 @@ package pe.edu.reservas.web;
 
 import java.net.URI;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import pe.edu.reservas.aplicacion.ServicioReservas;
@@ -16,16 +17,20 @@ public class ApiController {
     public record SolicitudOpinion(UUID clienteId, String autor, int estrellas, String comentario) {}
     private final ServicioReservas servicio;
     private final ServicioOpiniones opiniones;
-    private final UUID instancia = UUID.randomUUID();
+    /** Cambia en cada arranque de la JVM: distingue un reinicio de la misma instancia. */
+    private final UUID idArranque = UUID.randomUUID();
+    private final String instancia;
 
-    public ApiController(ServicioReservas servicio, ServicioOpiniones opiniones) {
+    public ApiController(ServicioReservas servicio, ServicioOpiniones opiniones,
+                         @Value("${reservas.instancia}") String instancia) {
         this.servicio = servicio;
         this.opiniones = opiniones;
+        this.instancia = instancia;
     }
 
     @GetMapping("/hola")
     public Map<String, Object> hola() {
-        return Map.of("mensaje", "Servidor de reservas activo", "instancia", instancia,
+        return Map.of("mensaje", "Servidor de reservas activo", "instancia", instancia, "idArranque", idArranque,
             "hilo", Thread.currentThread().getName(), "version", ReservasApplication.VERSION);
     }
 

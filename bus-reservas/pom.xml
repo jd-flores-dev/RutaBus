@@ -19,6 +19,11 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-web</artifactId>
     </dependency>
+    <!-- /actuator/health para los healthcheck de Docker Compose. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
     <!--
       PostgreSQL (perfil "postgres"). En el modo memoria por defecto, application.properties
       excluye su autoconfiguracion: la app y las 33 pruebas arrancan sin base de datos.

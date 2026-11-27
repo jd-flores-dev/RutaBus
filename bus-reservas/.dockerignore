@@ -1,0 +1,16 @@
+# Solo pom.xml, el wrapper y src/ entran en la imagen.
+target/
+ejecutable/
+evidencias/
+docs/
+tools/
+*.bat
+*.sh
+*.log
+*.md
+*.txt
+.idea/
+.vscode/
+.git/
+Dockerfile
+.dockerignore

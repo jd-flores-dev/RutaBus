@@ -1,0 +1,58 @@
+Fecha: 2026-11-27T15:36:45.320866200Z
+Solicitudes: 6736 en 40 s
+Por estado HTTP (0 = sin respuesta): {0=2, 200=3357, 201=3357, 409=11, 502=9}
+Por instancia: {-=9, reservas-1=714, reservas-2=6011, sin respuesta=2}
+Fallas (5xx o sin respuesta): 11
+  t= 10772 ms  liberar            estado=0  216 ms
+  t= 10782 ms  retener            estado=502  206 ms
+  t= 10789 ms  retener            estado=502  196 ms
+  t= 10789 ms  retener            estado=502  197 ms
+  t= 10804 ms  retener            estado=0  184 ms
+  t= 10873 ms  retener            estado=502  112 ms
+  t= 10874 ms  retener            estado=502  112 ms
+  t= 10881 ms  retener            estado=502  104 ms
+  t= 10889 ms  retener            estado=502  96 ms
+  t= 10889 ms  retener            estado=502  96 ms
+  t= 10913 ms  retener            estado=502  71 ms
+Linea de tiempo (segundo: respuestas por instancia):
+    0 s  {reservas-1=60, reservas-2=60}
+    1 s  {reservas-1=85, reservas-2=86}
+    2 s  {reservas-1=69, reservas-2=68}
+    3 s  {reservas-1=83, reservas-2=83}
+    4 s  {reservas-1=45, reservas-2=45}
+    5 s  {reservas-1=44, reservas-2=45}
+    6 s  {reservas-1=85, reservas-2=85}
+    7 s  {reservas-1=63, reservas-2=63}
+    8 s  {reservas-1=54, reservas-2=54}
+    9 s  {reservas-1=72, reservas-2=71}
+   10 s  {FALLA(502)=9, FALLA(sin respuesta)=2, reservas-1=54, reservas-2=94}
+   11 s  {reservas-2=198}
+   12 s  {reservas-2=216}
+   13 s  {reservas-2=165}
+   14 s  {reservas-2=96}
+   15 s  {reservas-2=131}
+   16 s  {reservas-2=200}
+   17 s  {reservas-2=119}
+   18 s  {reservas-2=126}
+   19 s  {reservas-2=135}
+   20 s  {reservas-2=272}
+   21 s  {reservas-2=240}
+   22 s  {reservas-2=304}
+   23 s  {reservas-2=352}
+   24 s  {reservas-2=195}
+   25 s  {reservas-2=97}
+   26 s  {reservas-2=109}
+   27 s  {reservas-2=159}
+   28 s  {reservas-2=118}
+   29 s  {reservas-2=201}
+   30 s  {reservas-2=240}
+   31 s  {reservas-2=201}
+   32 s  {reservas-2=213}
+   33 s  {reservas-2=195}
+   34 s  {reservas-2=198}
+   35 s  {reservas-2=130}
+   36 s  {reservas-2=133}
+   37 s  {reservas-2=142}
+   38 s  {reservas-2=105}
+   39 s  {reservas-2=259}
+   40 s  {reservas-2=8}

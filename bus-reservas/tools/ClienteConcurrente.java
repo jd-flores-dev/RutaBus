@@ -14,7 +14,7 @@ import java.util.regex.*;
  * Solo cancela al terminar la reserva que haya creado ESTA prueba.
  */
 public class ClienteConcurrente {
-    record Resultado(int estado, String cuerpo, long nanos) {}
+    record Resultado(int estado, String cuerpo, long nanos, String instancia) {}
 
     public static void main(String[] args) throws Exception {
         String base = args.length > 0 ? args[0].replaceAll("/+$", "") : "http://127.0.0.1:8080";
@@ -62,10 +62,12 @@ public class ClienteConcurrente {
                             .POST(HttpRequest.BodyPublishers.ofString(body)).build();
                         t = System.nanoTime();
                         var respuesta = http.send(solicitud, HttpResponse.BodyHandlers.ofString());
-                        return new Resultado(respuesta.statusCode(), respuesta.body(), System.nanoTime() - t);
+                        // Detras de Nginx, X-Instancia dice que servidor atendio esta solicitud.
+                        String instancia = respuesta.headers().firstValue("X-Instancia").orElse("sin cabecera");
+                        return new Resultado(respuesta.statusCode(), respuesta.body(), System.nanoTime() - t, instancia);
                     } catch (Exception e) {
                         if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-                        return new Resultado(0, e.getClass().getSimpleName(), t == 0 ? 0 : System.nanoTime() - t);
+                        return new Resultado(0, e.getClass().getSimpleName(), t == 0 ? 0 : System.nanoTime() - t, "sin respuesta");
                     } finally { fin.countDown(); }
                 }));
             }
@@ -79,10 +81,12 @@ public class ClienteConcurrente {
             int exitos = 0, conflictos = 0, otros = 0;
             List<Long> latencias = new ArrayList<>();
             List<UUID> creadas = new ArrayList<>();
+            Map<String, Integer> porInstancia = new TreeMap<>();
             Pattern patron = Pattern.compile("\"id\"\\s*:\\s*\"([a-f0-9-]{36})\"");
             for (Future<Resultado> tarea : tareas) {
                 Resultado resultado = tarea.get();
                 latencias.add(resultado.nanos());
+                porInstancia.merge(resultado.instancia(), 1, Integer::sum);
                 if (resultado.estado() == 201) {
                     exitos++;
                     Matcher matcher = patron.matcher(resultado.cuerpo());
@@ -97,9 +101,10 @@ public class ClienteConcurrente {
                 "Fecha: %s%nServidor: %s%nViaje: %s | Asiento: %d%nSolicitudes: %d | Trabajadores cliente: %d%n"
                 + "Retenciones creadas (201): %d%nConflictos (409): %d%nOtros errores: %d%n"
                 + "Tiempo del lote: %.2f ms%nLatencia media: %.2f ms%nLatencia p95: %.2f ms%n"
-                + "Respuestas por segundo: %.2f (incluye conflictos; NO son ventas por segundo)%n",
+                + "Respuestas por segundo: %.2f (incluye conflictos; NO son ventas por segundo)%n"
+                + "Atendidas por instancia: %s%n",
                 Instant.now(), base, viaje, asiento, cantidad, trabajadores, exitos, conflictos, otros,
-                total / 1_000_000.0, media, p95, cantidad / (total / 1_000_000_000.0));
+                total / 1_000_000.0, media, p95, cantidad / (total / 1_000_000_000.0), porInstancia);
             String veredicto = exitos == 1 && conflictos == cantidad - 1 && otros == 0
                 ? "RESULTADO: una retencion y ninguna duplicada en esta prueba."
                 : exitos == 0 && conflictos == cantidad

@@ -1,11 +1,36 @@
-# RutaBus v0.4.0 - Etapa 2: solo PostgreSQL.
-# Las instancias, Nginx, RabbitMQ y el worker se agregan en las etapas siguientes.
+# RutaBus v0.4.0 - Etapa 5: PostgreSQL + dos instancias de reservas detras de Nginx.
+# RabbitMQ y el worker de notificaciones se agregan en las etapas 8 y 9.
 #
 #   copy .env.example .env      (y cambia DB_PASSWORD)
-#   docker compose up -d
+#   docker compose build
+#   docker compose up -d --wait
+#   http://127.0.0.1:8080
 #
 # Limites pensados para una PC de 8 GB con la VM de Docker en 4 GB (ver plan, presupuesto de memoria).
 name: rutabus
+
+# Configuracion comun de las dos instancias de reservas.
+x-reservas: &reservas
+  build: ./bus-reservas
+  image: rutabus/reservas:0.4.0
+  environment: &reservas-entorno
+    SPRING_PROFILES_ACTIVE: postgres
+    DB_HOST: postgres
+    DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env (copia .env.example)}
+    TZ: America/Lima
+  depends_on:
+    postgres:
+      condition: service_healthy
+  mem_limit: 512m
+  cpus: 1.0
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+    interval: 5s
+    timeout: 3s
+    retries: 5
+    start_period: 60s
+  # Sin restart automatico: las pruebas de tolerancia a fallos detienen instancias a proposito.
+  restart: "no"
 
 services:
   postgres:
@@ -27,6 +52,40 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
+
+  reservas-1:
+    <<: *reservas
+    environment:
+      <<: *reservas-entorno
+      INSTANCIA: reservas-1
+
+  reservas-2:
+    <<: *reservas
+    environment:
+      <<: *reservas-entorno
+      INSTANCIA: reservas-2
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      # Por defecto solo esta PC. Para la red local: HTTP_ESCUCHA=0.0.0.0 en .env.
+      - "${HTTP_ESCUCHA:-127.0.0.1}:${HTTP_PUERTO:-8080}:8080"
+    volumes:
+      - ./despliegue/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./despliegue/nginx/${NGINX_CONF:-dos-instancias}.conf:/etc/nginx/rutabus/upstreams.conf:ro
+    depends_on:
+      reservas-1:
+        condition: service_healthy
+      reservas-2:
+        condition: service_healthy
+    mem_limit: 64m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-salud"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     restart: unless-stopped
 
 volumes:
