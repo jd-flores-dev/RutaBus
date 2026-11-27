@@ -2,35 +2,46 @@ package pe.edu.reservas.infraestructura;
 
 import java.time.*;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.TransactionException;
 import pe.edu.reservas.aplicacion.AlmacenOpiniones;
 import pe.edu.reservas.aplicacion.ServicioReservas;
 import pe.edu.reservas.aplicacion.ServicioOpiniones;
 import pe.edu.reservas.dominio.InventarioReservas;
 
 /**
- * reservas.almacen elige donde viven inventario y opiniones.
- * "memoria" (por defecto): una sola JVM, como en v0.3.0. Los adaptadores de
- * otros almacenes se registran con el mismo interruptor y otro valor.
+ * reservas.almacen elige donde vive el inventario.
+ * - "memoria" (por defecto): una sola JVM, como en v0.3.0.
+ * - "postgres": compartido por todas las instancias; lo activa el perfil "postgres"
+ *   (beans en ConfigPostgres).
  */
 @Configuration
 public class Configuracion {
     static final String ALMACEN = "reservas.almacen";
-    static final Set<String> ALMACENES = Set.of("memoria");
+    static final Set<String> ALMACENES = Set.of("memoria", "postgres");
 
-    Configuracion(@Value("${" + ALMACEN + ":memoria}") String almacen) {
+    Configuracion(@Value("${" + ALMACEN + ":memoria}") String almacen, Environment entorno) {
         // Sin esto, un valor mal escrito solo diria "falta un bean de InventarioReservas".
         if (!ALMACENES.contains(almacen)) {
             throw new IllegalStateException(ALMACEN + "=" + almacen + " no es valido. Usa uno de: " + ALMACENES);
         }
+        if (almacen.equals("postgres") && !entorno.acceptsProfiles(Profiles.of("postgres"))) {
+            throw new IllegalStateException(ALMACEN + "=postgres necesita el perfil postgres "
+                + "(SPRING_PROFILES_ACTIVE=postgres) para configurar la base de datos.");
+        }
     }
 
-    @Bean @ConditionalOnProperty(name = ALMACEN, havingValue = "memoria", matchIfMissing = true)
-    AlmacenOpiniones opinionesEnMemoria() { return new OpinionesEnMemoria(); }
+    // Etapa 4 lleva las opiniones a PostgreSQL; mientras tanto viven en RAM en ambos modos.
+    @Bean AlmacenOpiniones opinionesEnMemoria() { return new OpinionesEnMemoria(); }
 
     @Bean @ConditionalOnProperty(name = ALMACEN, havingValue = "memoria", matchIfMissing = true)
     InventarioReservas inventarioEnMemoria(@Value("${reservas.retencion-segundos}") long segundos) {
@@ -50,9 +61,17 @@ public class Configuracion {
     @Bean Expirador expirador(InventarioReservas inventario) { return new Expirador(inventario); }
 
     static final class Expirador {
+        private static final Logger LOG = LoggerFactory.getLogger(Expirador.class);
         private final InventarioReservas inventario;
         Expirador(InventarioReservas inventario) { this.inventario = inventario; }
+
         @Scheduled(fixedDelay = 1000)
-        public void ejecutar() { inventario.expirar(); }
+        public void ejecutar() {
+            try { inventario.expirar(); }
+            catch (DataAccessException | TransactionException e) {
+                // Base caida: se reintenta en el siguiente ciclo; las operaciones tambien vencen por su cuenta.
+                LOG.warn("No se pudieron vencer retenciones: {}", e.getMostSpecificCause().getMessage());
+            }
+        }
     }
 }

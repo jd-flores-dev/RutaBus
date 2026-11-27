@@ -2,7 +2,11 @@ package pe.edu.reservas.infraestructura;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import java.time.Clock;
+import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -38,4 +42,16 @@ final class PostgresDePrueba {
             new JdbcTemplate(pool).execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
         }
     }
+
+    /** Base vacia, migrada y con el catalogo cargado: lo mismo que hace la app al arrancar. */
+    static InicializadorCatalogo.CatalogoCargado baseLista(DataSource pool) {
+        reiniciarEsquema();
+        Flyway.configure().dataSource(pool).locations("classpath:db/migration").load().migrate();
+        return new InicializadorCatalogo(new JdbcTemplate(pool), new DataSourceTransactionManager(pool),
+            Clock.system(InicializadorCatalogo.ZONA)).inicializar();
+    }
+
+    static String url() { return CONTENEDOR.getJdbcUrl(); }
+    static String usuario() { return CONTENEDOR.getUsername(); }
+    static String clave() { return CONTENEDOR.getPassword(); }
 }

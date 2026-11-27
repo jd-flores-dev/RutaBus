@@ -1,0 +1,12 @@
+Fecha: 2026-11-27T15:19:02.343853900Z
+Servidor: http://127.0.0.1:18082
+Viaje: LIM-ICA-01 | Asiento: 20
+Solicitudes: 50 | Trabajadores cliente: 16
+Retenciones creadas (201): 0
+Conflictos (409): 50
+Otros errores: 0
+Tiempo del lote: 1300.58 ms
+Latencia media: 370.72 ms
+Latencia p95: 566.90 ms
+Respuestas por segundo: 38.44 (incluye conflictos; NO son ventas por segundo)
+RESULTADO NO CONCLUYENTE: el asiento ya estaba ocupado. Prueba otro asiento libre.

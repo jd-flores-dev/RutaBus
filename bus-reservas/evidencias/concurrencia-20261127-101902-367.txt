@@ -1,0 +1,12 @@
+Fecha: 2026-11-27T15:19:02.285282100Z
+Servidor: http://127.0.0.1:18081
+Viaje: LIM-ICA-01 | Asiento: 20
+Solicitudes: 50 | Trabajadores cliente: 16
+Retenciones creadas (201): 1
+Conflictos (409): 49
+Otros errores: 0
+Tiempo del lote: 1237.71 ms
+Latencia media: 350.22 ms
+Latencia p95: 477.64 ms
+Respuestas por segundo: 40.40 (incluye conflictos; NO son ventas por segundo)
+RESULTADO: una retencion y ninguna duplicada en esta prueba.
