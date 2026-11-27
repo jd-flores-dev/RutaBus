@@ -1,0 +1,33 @@
+# RutaBus v0.4.0 - Etapa 2: solo PostgreSQL.
+# Las instancias, Nginx, RabbitMQ y el worker se agregan en las etapas siguientes.
+#
+#   copy .env.example .env      (y cambia DB_PASSWORD)
+#   docker compose up -d
+#
+# Limites pensados para una PC de 8 GB con la VM de Docker en 4 GB (ver plan, presupuesto de memoria).
+name: rutabus
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: rutabus
+      POSTGRES_USER: rutabus
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env (copia .env.example)}
+    command: ["postgres", "-c", "max_connections=50", "-c", "shared_buffers=128MB"]
+    ports:
+      # Solo en esta PC (127.0.0.1): para depurar desde el host. No se expone a la red.
+      - "127.0.0.1:${DB_PUERTO_HOST:-5432}:5432"
+    volumes:
+      - datos-postgres:/var/lib/postgresql/data
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rutabus -d rutabus"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  datos-postgres:
