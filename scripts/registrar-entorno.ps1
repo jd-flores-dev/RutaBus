@@ -14,7 +14,8 @@ try {
 
     Add-Linea "Entorno de la prueba de rendimiento - RutaBus"
     Add-Linea ("Fecha: " + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz'))
-    Add-Linea ("Commit: " + (git rev-parse --short HEAD) + $(if (git status --porcelain) { ' (con cambios sin commit)' } else { '' }))
+    # La carpeta de resultados de esta misma corrida no cuenta como cambio de codigo.
+    Add-Linea ("Commit: " + (git rev-parse --short HEAD) + $(if (git status --porcelain -- . ':!rendimiento/resultados') { ' (con cambios sin commit)' } else { '' }))
     Add-Linea ''
 
     Add-Linea '[Equipo]'

@@ -118,5 +118,10 @@ RutaBus/
 
 ## Autoría y licencia
 
-Juan Diego · _(agrega aquí a los demás integrantes del equipo)_ · Curso de Programación Concurrente y Distribuida, 2026.
-Licencia [MIT](LICENSE).
+Integrantes:
+
+- Flores Tito Juan Diego
+- Huamani Carhuapoma Jharley
+- Mendoza Mendoza Alexis
+
+Curso de Programación Concurrente y Distribuida, 2026. Licencia [MIT](LICENSE).
