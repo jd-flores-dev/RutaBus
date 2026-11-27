@@ -1,7 +1,7 @@
-# RutaBus v0.4.0 - Etapa 5: PostgreSQL + dos instancias de reservas detras de Nginx.
-# RabbitMQ y el worker de notificaciones se agregan en las etapas 8 y 9.
+# RutaBus v0.4.0: PostgreSQL + dos instancias de reservas detras de Nginx + RabbitMQ.
+# El worker de notificaciones se agrega en la Etapa 9.
 #
-#   copy .env.example .env      (y cambia DB_PASSWORD)
+#   copy .env.example .env      (y cambia DB_PASSWORD y RABBIT_PASSWORD)
 #   docker compose build
 #   docker compose up -d --wait
 #   http://127.0.0.1:8080
@@ -18,9 +18,18 @@ x-reservas: &reservas
     DB_HOST: postgres
     DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env (copia .env.example)}
     TZ: America/Lima
+    # Publicador del outbox hacia RabbitMQ.
+    PUBLICADOR_OUTBOX: "true"
+    RABBIT_HOST: rabbitmq
+    RABBIT_PASSWORD: ${RABBIT_PASSWORD:?Define RABBIT_PASSWORD en .env (copia .env.example)}
   depends_on:
     postgres:
       condition: service_healthy
+    # Solo para arrancar en orden. NO se espera a que RabbitMQ este sano: si cae, se sigue
+    # vendiendo y los eventos esperan en el outbox.
+    rabbitmq:
+      condition: service_started
+      required: false
   mem_limit: 512m
   cpus: 1.0
   healthcheck:
@@ -52,6 +61,29 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    # El nombre del nodo depende del hostname: fijo, para que los datos del volumen sigan siendo suyos.
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: rutabus
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:?Define RABBIT_PASSWORD en .env (copia .env.example)}
+    ports:
+      # Consola de administracion, solo en esta PC: http://127.0.0.1:15672
+      - "127.0.0.1:${RABBIT_PUERTO_GESTION:-15672}:15672"
+    volumes:
+      - datos-rabbitmq:/var/lib/rabbitmq
+      - ./despliegue/rabbitmq/20-rutabus.conf:/etc/rabbitmq/conf.d/20-rutabus.conf:ro
+    mem_limit: 400m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
     restart: unless-stopped
 
   reservas-1:
@@ -90,3 +122,4 @@ services:
 
 volumes:
   datos-postgres:
+  datos-rabbitmq:
