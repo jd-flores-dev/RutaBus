@@ -106,16 +106,16 @@ function drawRoute() {
   const svg=$('route-map'), ns='http://www.w3.org/2000/svg';
   const sn=(name,attrs,text)=>{const n=document.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;return n;};
   svg.replaceChildren(); svg.setAttribute('aria-label','Recorrido referencial de '+trip.origen+' a '+trip.destino);
-  for(let x=30;x<600;x+=30) for(let y=25;y<250;y+=25) svg.append(sn('circle',{cx:x,cy:y,r:1,fill:'#dce6df'}));
+  for(let x=30;x<600;x+=30) for(let y=25;y<250;y+=25) svg.append(sn('circle',{cx:x,cy:y,r:1,style:'fill:var(--map-dot)'}));
   const points=trip.recorrido;
   let d='M '+points[0].x+' '+points[0].y;
   for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=(b.x-a.x)*.45;d+=' C '+(a.x+dx)+' '+a.y+', '+(b.x-dx)+' '+b.y+', '+b.x+' '+b.y;}
-  svg.append(sn('path',{d,fill:'none',stroke:'#e6eddf','stroke-width':18,'stroke-linecap':'round'}));
-  svg.append(sn('path',{d,fill:'none',stroke:'#1b596d','stroke-width':3.5,'stroke-linecap':'round',class:'route-path',id:'active-route-path'}));
+  svg.append(sn('path',{d,fill:'none',style:'stroke:var(--map-halo)','stroke-width':18,'stroke-linecap':'round'}));
+  svg.append(sn('path',{d,fill:'none',style:'stroke:var(--blue)','stroke-width':3.5,'stroke-linecap':'round',class:'route-path',id:'active-route-path'}));
   points.forEach((p,i)=>{
     const endpoint=i===0||i===points.length-1;
-    svg.append(sn('circle',{cx:p.x,cy:p.y,r:endpoint?10:6,fill:endpoint?'#d8583e':'#fff',stroke:endpoint?'#fff':'#1b596d','stroke-width':3}));
-    svg.append(sn('text',{x:p.x,y:p.y+(i%2===0?29:-20),'text-anchor':'middle',fill:endpoint?'#182e3a':'#6b7a81','font-size':endpoint?12:10,'font-weight':endpoint?700:500},p.nombre));
+    svg.append(sn('circle',{cx:p.x,cy:p.y,r:endpoint?10:6,style:endpoint?'fill:var(--accent);stroke:var(--surface)':'fill:var(--surface);stroke:var(--blue)','stroke-width':3}));
+    svg.append(sn('text',{x:p.x,y:p.y+(i%2===0?29:-20),'text-anchor':'middle',style:endpoint?'fill:var(--ink)':'fill:var(--muted)','font-size':endpoint?12:10,'font-weight':endpoint?700:500},p.nombre));
   });
 }
 function applyFilters() {

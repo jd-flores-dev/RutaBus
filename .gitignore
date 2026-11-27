@@ -28,3 +28,6 @@ nbproject/private/
 *.iml
 .DS_Store
 Thumbs.db
+
+# Configuracion local de herramientas (servidor de desarrollo del frontend)
+.claude/
