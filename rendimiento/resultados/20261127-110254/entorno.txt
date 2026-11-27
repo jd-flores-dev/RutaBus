@@ -1,6 +1,6 @@
 ﻿Entorno de la prueba de rendimiento - RutaBus
 Fecha: 2026-11-27 11:02:54 -05:00
-Commit: 3c2aa7a (con cambios sin commit)
+Commit: b724f0e (con cambios sin commit)
 
 [Equipo]
 Equipo: PC de pruebas (Windows, 8 hilos, 8 GB RAM)
