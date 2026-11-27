@@ -1,7 +1,7 @@
-# RutaBus v0.4.0: PostgreSQL + dos instancias de reservas detras de Nginx + RabbitMQ.
-# El worker de notificaciones se agrega en la Etapa 9.
+# RutaBus v0.4.0: PostgreSQL + dos instancias de reservas detras de Nginx + RabbitMQ
+# + worker de notificaciones.
 #
-#   copy .env.example .env      (y cambia DB_PASSWORD y RABBIT_PASSWORD)
+#   copy .env.example .env      (y cambia las claves)
 #   docker compose build
 #   docker compose up -d --wait
 #   http://127.0.0.1:8080
@@ -48,12 +48,16 @@ services:
       POSTGRES_DB: rutabus
       POSTGRES_USER: rutabus
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env (copia .env.example)}
+      # Clave del usuario "notificaciones" (base propia del worker; ver despliegue/postgres/01-bases.sh).
+      NOTIF_DB_PASSWORD: ${NOTIF_DB_PASSWORD:?Define NOTIF_DB_PASSWORD en .env (copia .env.example)}
     command: ["postgres", "-c", "max_connections=50", "-c", "shared_buffers=128MB"]
     ports:
       # Solo en esta PC (127.0.0.1): para depurar desde el host. No se expone a la red.
       - "127.0.0.1:${DB_PUERTO_HOST:-5432}:5432"
     volumes:
       - datos-postgres:/var/lib/postgresql/data
+      # Se ejecuta solo con un volumen vacio: crea la base del worker.
+      - ./despliegue/postgres:/docker-entrypoint-initdb.d:ro
     mem_limit: 512m
     cpus: 1.0
     healthcheck:
@@ -79,7 +83,8 @@ services:
     mem_limit: 400m
     cpus: 0.5
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # check_running: el servicio de mensajeria ya acepta conexiones (ping solo prueba el nodo Erlang).
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -97,6 +102,33 @@ services:
     environment:
       <<: *reservas-entorno
       INSTANCIA: reservas-2
+
+  notificaciones-worker:
+    build: ./notificaciones-worker
+    image: rutabus/notificaciones-worker:0.4.0
+    environment:
+      DB_HOST: postgres
+      DB_NAME: notificaciones
+      DB_USER: notificaciones
+      DB_PASSWORD: ${NOTIF_DB_PASSWORD:?Define NOTIF_DB_PASSWORD en .env (copia .env.example)}
+      RABBIT_HOST: rabbitmq
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:?Define RABBIT_PASSWORD en .env (copia .env.example)}
+      TZ: America/Lima
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    mem_limit: 384m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8081/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 60s
+    # Si cae por un error, Docker lo reinicia; "docker compose stop" lo deja detenido.
+    restart: unless-stopped
 
   nginx:
     image: nginx:alpine
