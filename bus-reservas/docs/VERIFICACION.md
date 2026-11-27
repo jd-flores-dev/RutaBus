@@ -23,7 +23,7 @@ Pruebas automáticas: 33 sin Docker y 40 `*IT` en bus-reservas; 4 `*IT` en notif
 
 ### Verificación final desde cero
 
-27 de noviembre de 2026, con el commit `950be7e`. Se ejecutó `docker compose down -v`
+27 de noviembre de 2026, con el commit `bf97312`. Se ejecutó `docker compose down -v`
 (volúmenes borrados) y luego `build` y `up -d --wait`: los 6 servicios quedaron `healthy` en 70 s.
 
 | Paso | Resultado |
