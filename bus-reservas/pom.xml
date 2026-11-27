@@ -34,4 +34,22 @@
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-maven-plugin</artifactId>
   </plugin></plugins></build>
+  <profiles>
+    <!--
+      En Windows, java.nio crea un socket Unix interno en %TEMP%. Si la ruta del perfil
+      tiene espacios (p. ej. C:\Users\NOMBRE APELLIDO), falla con "Unable to establish
+      loopback connection" y Tomcat/HttpClient no arrancan. Se usa %PUBLIC% (C:\Users\Public),
+      que existe en todo Windows y no tiene espacios. En Linux y Docker no se activa.
+    -->
+    <profile>
+      <id>windows-socket-temporal</id>
+      <activation>
+        <os><family>windows</family></os>
+        <property><name>env.PUBLIC</name></property>
+      </activation>
+      <properties>
+        <argLine>-Djdk.net.unixdomain.tmpdir=${env.PUBLIC}</argLine>
+      </properties>
+    </profile>
+  </profiles>
 </project>

@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-call mvnw.cmd clean verify
+call "%~dp0mvnw.cmd" clean verify
 if errorlevel 1 (
   echo La compilacion o alguna prueba fallo. Revisa el mensaje anterior.
   pause

@@ -61,13 +61,41 @@ Interacciones DOM con JSDOM y el JAR real por HTTP:
 El detalle está en evidencias/interfaz-v3.json. Node/JSDOM solo se utilizaron
 como herramientas de verificación; no se necesitan para ejecutar el proyecto.
 
+## Verificación en Windows (27 de noviembre de 2026)
+
+Entorno: PC de pruebas con Windows, Oracle JDK 24.0.1 (compila con release 17),
+Maven Wrapper y Spring Boot 3.5.16. Es la primera ejecución en Windows.
+
+Problema encontrado: con la ruta temporal del perfil (C:\Users\NOMBRE APELLIDO\...),
+java.nio no pudo crear su socket Unix interno ("Unable to establish loopback
+connection"). Ocurría con JDK 22 y 24, dentro y fuera de cualquier entorno aislado.
+Por eso Tomcat no arrancaba (INICIAR.bat fallaba) y las 10 pruebas de
+ApiIntegracionTest daban error; las otras 23 pasaban.
+
+Corrección, sin cambiar código Java ni pruebas:
+
+- pom.xml: perfil windows-socket-temporal, activo solo en Windows, que agrega
+  -Djdk.net.unixdomain.tmpdir=%PUBLIC% a la JVM de las pruebas.
+- INICIAR.bat, PRUEBA_CONCURRENCIA.bat y PRUEBAS_LABORATORIO.bat pasan la misma opción.
+- COMPILAR.bat llama a "%~dp0mvnw.cmd" para no depender de la carpeta actual.
+
+Resultados después de la corrección, ejecutando los .bat sin opciones manuales:
+
+- COMPILAR.bat: 33 pruebas, cero fallos y cero errores.
+  Evidencia: evidencias/pruebas-maven-windows-20261127.txt.
+- INICIAR.bat: el servidor responde en /hola con la versión 0.3.0.
+- PRUEBA_CONCURRENCIA.bat: 1 respuesta 201, 99 respuestas 409, 0 otros errores.
+  Latencia p95 de 134.64 ms. Evidencia: evidencias/concurrencia-20261127-095447-850.txt.
+- PRUEBAS_LABORATORIO.bat: 6/6 demostraciones con el resultado esperado.
+  Evidencia: evidencias/laboratorio-20261127-095451-284.json.
+
 ## Límites de la verificación
 
 JSDOM comprueba comportamiento del DOM, no renderizado visual ni tamaños reales
 de pantalla. No se ejecutó un navegador gráfico para esta entrega.
-No se ejecutaron NetBeans, Windows .bat ni una prueba desde otra PC de la LAN
-en este entorno. Sus instrucciones están incluidas para verificarlas en el equipo
-del estudiante. Los clientes Java sí se ejecutaron como procesos independientes.
+No se ejecutaron NetBeans ni una prueba desde otra PC de la LAN. Los .bat de
+Windows se verificaron el 27 de noviembre de 2026 (sección anterior).
+Los clientes Java sí se ejecutaron como procesos independientes.
 
 La versión sigue sin base de datos, autenticación, cobros reales ni mensajería
 distribuida. No acredita por sí sola la evaluación final de la semana 16.

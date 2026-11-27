@@ -1,0 +1,11 @@
+Verificación en Windows - 27 de noviembre de 2026
+Comando: COMPILAR.bat (mvnw.cmd clean verify), sin opciones manuales
+Entorno: PC de pruebas con Windows, Oracle JDK 24.0.1 (compila con release 17), Spring Boot 3.5.16
+Perfil Maven activo: windows-socket-temporal (-Djdk.net.unixdomain.tmpdir=%PUBLIC%)
+
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.775 s -- in pe.edu.reservas.ApiIntegracionTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.094 s -- in pe.edu.reservas.CatalogoYOpinionesTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.195 s -- in pe.edu.reservas.InventarioEnMemoriaTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.982 s -- in pe.edu.reservas.laboratorio.LaboratorioTest
+[INFO] Tests run: 33, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

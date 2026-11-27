@@ -203,6 +203,27 @@ independencia de la configuración del servicio del portal.
 127.0.0.1 siempre se refiere al equipo donde se abre.
 No desactives protecciones ni abras puertos del router.
 
+## Windows: "Unable to establish loopback connection"
+
+En Windows, Java crea un socket interno en la carpeta temporal del usuario.
+Si esa ruta tiene espacios (por ejemplo C:\Users\NOMBRE APELLIDO), el servidor
+no arranca ("Unable to start embedded Tomcat server") y las pruebas de API
+fallan con "Unable to establish loopback connection". Ocurre con JDK 22 y 24.
+
+Ya está resuelto en:
+
+- .\mvnw.cmd y COMPILAR.bat: un perfil de Windows en pom.xml.
+- INICIAR.bat, PRUEBA_CONCURRENCIA.bat y PRUEBAS_LABORATORIO.bat.
+
+Si ejecutas Java a mano o desde NetBeans, agrega esta opción de la JVM.
+En NetBeans: Properties → Run → VM Options.
+
+~~~powershell
+java "-Djdk.net.unixdomain.tmpdir=$env:PUBLIC" tools\ClienteConcurrente.java
+~~~
+
+En Linux, macOS y Docker no hace falta.
+
 ## Lo que sigue pendiente
 
 Esta versión cubre los cinco escenarios de la fotografía y añade el patrón de
