@@ -17,7 +17,7 @@ __pycache__/
 .herramientas/
 
 # Datos crudos de las pruebas de rendimiento (se versiona resumen.csv)
-rendimiento/resultados/*/crudo/
+rendimiento/resultados/**/crudo/
 
 # IDE y sistema operativo
 .idea/

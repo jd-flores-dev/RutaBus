@@ -1,0 +1,41 @@
+﻿Entorno de la prueba de rendimiento - RutaBus
+Fecha: 2026-11-27 11:02:54 -05:00
+Commit: 3c2aa7a (con cambios sin commit)
+
+[Equipo]
+Equipo: PC de pruebas (Windows, 8 hilos, 8 GB RAM)
+RAM libre al iniciar: 0,8 GB
+Conectada a la corriente: si | carga 59 %
+Plan de energia: Equilibrado
+
+[Docker]
+Docker Engine: 29.9.3 | API 1.56
+VM de Docker (WSL2): CPUs=8 | memoria=3,74 GB | Docker Desktop
+
+[Contenedores: imagen, limites reales]
+rutabus-nginx-1          imagen=nginx:alpine (7fc0fb4af7bf) memoria=64 MB cpus=0,5
+rutabus-postgres-1       imagen=postgres:16 (ce8115080264) memoria=512 MB cpus=1
+rutabus-reservas-1-1     imagen=rutabus/reservas:0.4.0 (68260b2cd4d3) memoria=512 MB cpus=1
+rutabus-reservas-2-1     imagen=rutabus/reservas:0.4.0 (68260b2cd4d3) memoria=512 MB cpus=1
+
+[Aplicacion]
+Java en el contenedor: Picked up JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError | openjdk version "17.0.21.1" 2026-11-17
+JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
+Heap maximo por instancia: 308 MB
+Tomcat: server.tomcat.threads.max=20, accept-count=100 (application.properties)
+HikariCP: maximum-pool-size=10, connection-timeout=5000 ms por instancia (application-postgres.properties)
+Semaforo de pagos: 3 permisos por instancia, demora simulada 400 ms (reservas.pagos-simultaneos, reservas.demora-pago-ms)
+PostgreSQL: max_connections=50, shared_buffers=128MB
+Nginx: nginx version: nginx/1.31.10
+
+[Cliente de carga]
+Java del cliente (en Windows): java version "24.0.1" 2025-04-15
+Cliente: bus-reservas/tools/PruebaRendimiento.java, 1 hilo por usuario virtual, HTTP/1.1, timeout 10 s
+El cliente y el sistema comparten esta misma PC: los numeros son relativos a este equipo.
+
+[Parametros de la matriz]
+Repeticiones: 3 | Usuarios A: 1, 10, 50, 100 | Usuarios B: 1, 10, 50
+Rampa descartada: 5 s | Medicion: 30 s | Pausa: 5 s
+Calentamiento de la JVM tras cada cambio de configuracion: 30 s con 10 usuarios (escenario A, descartado)
+Orden de configuraciones: se alterna en cada repeticion
+Antes de cada corrida: TRUNCATE reserva
