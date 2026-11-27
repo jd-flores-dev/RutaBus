@@ -18,6 +18,8 @@ __pycache__/
 
 # Datos crudos de las pruebas de rendimiento (se versiona resumen.csv)
 rendimiento/resultados/**/crudo/
+# Hardware exacto de la PC de pruebas: solo en esta PC, nunca en el repositorio publico
+rendimiento/resultados/**/entorno-local.txt
 
 # IDE y sistema operativo
 .idea/

@@ -1,7 +1,13 @@
 # RutaBus - registra el entorno de una prueba de rendimiento (para el informe).
 #   .\scripts\registrar-entorno.ps1 -Archivo rendimiento\resultados\<fecha>\entorno.txt
 # Requiere el sistema levantado (docker compose up -d --wait).
-# No registra nombres de usuario, rutas personales ni secretos.
+#
+# Escribe dos archivos en la misma carpeta:
+#   entorno.txt        PUBLICO (se versiona): equipo descrito de forma generica
+#                      ("PC de pruebas (Windows, 8 hilos, 8 GB RAM)").
+#   entorno-local.txt  SOLO EN ESTA PC (.gitignore): modelo de CPU, RAM exacta,
+#                      version de Windows y kernel de WSL2.
+# No registra nombres de usuario, nombre del equipo, rutas personales ni secretos.
 
 param([Parameter(Mandatory = $true)] [string] $Archivo)
 
@@ -18,12 +24,26 @@ try {
     Add-Linea ("Commit: " + (git rev-parse --short HEAD) + $(if (git status --porcelain -- . ':!rendimiento/resultados') { ' (con cambios sin commit)' } else { '' }))
     Add-Linea ''
 
-    Add-Linea '[Equipo]'
     $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-    Add-Linea ("CPU: $($cpu.Name.Trim()) | nucleos=$($cpu.NumberOfCores) hilos=$($cpu.NumberOfLogicalProcessors) | $($cpu.MaxClockSpeed) MHz")
     $so = Get-CimInstance Win32_OperatingSystem
-    Add-Linea ("RAM total: {0:N1} GB | libre al iniciar: {1:N1} GB" -f ($so.TotalVisibleMemorySize / 1MB), ($so.FreePhysicalMemory / 1MB))
-    Add-Linea ("Sistema: $($so.Caption) $($so.Version)")
+    $ramGb = [math]::Round($so.TotalVisibleMemorySize / 1MB)
+    $info = docker info --format '{{.NCPU}}|{{.MemTotal}}|{{.OperatingSystem}}|{{.KernelVersion}}'
+    $p = $info -split '\|'
+
+    # Hardware exacto: solo al archivo local ignorado por git.
+    $archivoLocal = Join-Path (Split-Path -Parent $Archivo) 'entorno-local.txt'
+    $local = @(
+        "Entorno exacto de la PC de pruebas - NO SE VERSIONA (ver .gitignore)",
+        ("Fecha: " + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')),
+        ("CPU: $($cpu.Name.Trim()) | nucleos=$($cpu.NumberOfCores) hilos=$($cpu.NumberOfLogicalProcessors) | $($cpu.MaxClockSpeed) MHz"),
+        ("RAM total: {0:N1} GB" -f ($so.TotalVisibleMemorySize / 1MB)),
+        ("Sistema: $($so.Caption) $($so.Version)"),
+        ("Kernel de la VM de Docker (WSL2): $($p[3])")
+    )
+
+    Add-Linea '[Equipo]'
+    Add-Linea ("Equipo: PC de pruebas (Windows, $($cpu.NumberOfLogicalProcessors) hilos, $ramGb GB RAM)")
+    Add-Linea ("RAM libre al iniciar: {0:N1} GB" -f ($so.FreePhysicalMemory / 1MB))
     $bateria = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($bateria) {
         $enchufada = @{1 = 'no (bateria)'; 2 = 'si'}[[int]$bateria.BatteryStatus]
@@ -35,9 +55,7 @@ try {
 
     Add-Linea '[Docker]'
     Add-Linea ("Docker Engine: " + (docker version --format '{{.Server.Version}}') + " | API " + (docker version --format '{{.Server.APIVersion}}'))
-    $info = docker info --format '{{.NCPU}}|{{.MemTotal}}|{{.OperatingSystem}}|{{.KernelVersion}}'
-    $p = $info -split '\|'
-    Add-Linea ("VM de Docker (WSL2): CPUs=$($p[0]) | memoria={0:N2} GB | $($p[2]) | kernel $($p[3])" -f ([double]$p[1] / 1GB))
+    Add-Linea ("VM de Docker (WSL2): CPUs=$($p[0]) | memoria={0:N2} GB | $($p[2])" -f ([double]$p[1] / 1GB))
     Add-Linea ''
     Add-Linea '[Contenedores: imagen, limites reales]'
     foreach ($id in (docker compose ps -q)) {
@@ -66,5 +84,10 @@ try {
 
     New-Item -ItemType Directory -Force (Split-Path -Parent $Archivo) | Out-Null
     $l | Set-Content -Encoding utf8 $Archivo
+    $local | Set-Content -Encoding utf8 $archivoLocal
+    # Salvaguarda: si .gitignore no cubriera el archivo local, avisar en lugar de arriesgar publicarlo.
+    git check-ignore -q $archivoLocal
+    if ($LASTEXITCODE -ne 0) { Write-Warning "$archivoLocal NO esta en .gitignore: no lo agregues a git." }
     $l | ForEach-Object { Write-Host $_ }
+    Write-Host "Datos exactos del equipo (solo local): $archivoLocal"
 } finally { Pop-Location }
