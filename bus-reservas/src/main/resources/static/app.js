@@ -7,6 +7,8 @@ const duration = m => Math.floor(m/60) + ' h' + (m%60 ? ' ' + m%60 + ' min' : ''
 const time = t => t.slice(0,5);
 let trips = [], companies = [], trip = null, seats = [], selected = null, booking = null;
 let busy = false, showSeats = false, selectedService = '', seatRequest = 0, reviewRequest = 0, reviewBusy = false;
+const freeSeats = new Map(); // id de salida -> asientos libres (null: no se pudo consultar)
+let availabilityRequest = 0;
 try { booking = JSON.parse(sessionStorage.getItem('rutabus-reserva-v2') || 'null'); } catch {}
 const companyFor = id => companies.find(c => c.id === id);
 const ratingText = c => c?.opiniones ? '★ ' + Number(c.promedio).toFixed(1) + ' · ' + c.opiniones + ' opiniones' : 'Aún sin opiniones';
@@ -28,8 +30,12 @@ function baseTrips() { return trips.filter(t => t.destino === $('destination').v
 function filteredTrips() {
   let list = baseTrips().filter(t => (!$('company-filter').value || t.empresaId === $('company-filter').value) && (!selectedService || t.servicio === selectedService));
   const mode = $('sort').value;
-  return list.sort((a,b) => mode === 'departure' ? a.salida.localeCompare(b.salida) || Number(a.precio)-Number(b.precio)
-    : mode === 'duration' ? a.duracionMinutos-b.duracionMinutos || Number(a.precio)-Number(b.precio) : Number(a.precio)-Number(b.precio) || a.salida.localeCompare(b.salida));
+  const byPrice = (a,b) => Number(a.precio)-Number(b.precio), byDeparture = (a,b) => a.salida.localeCompare(b.salida);
+  return list.sort((a,b) => mode === 'departure' ? byDeparture(a,b) || byPrice(a,b)
+    : mode === 'departure-desc' ? byDeparture(b,a) || byPrice(a,b)
+    : mode === 'price-desc' ? byPrice(b,a) || byDeparture(a,b)
+    : mode === 'duration' ? a.duracionMinutos-b.duracionMinutos || byPrice(a,b)
+    : byPrice(a,b) || byDeparture(a,b));
 }
 function logo(c) { const n = el('span','company-logo',c.iniciales); n.style.background = c.color; return n; }
 
@@ -85,14 +91,40 @@ function renderTrips() {
     line.append(el('span','',duration(t.duracionMinutos)),el('i'),el('span','','Llegada estimada'));
     schedule.append(schedulePoint(time(t.salida),t.origen,0),line,schedulePoint(time(t.llegada.split('T')[1]),t.destino,daysLater(t)));
     const price=el('div','trip-price'); price.append(el('small','','Por pasajero'),el('strong','',money(t.precio)));
+    const seatsLeft=el('span','seats-left');seatsLeft.dataset.trip=t.id;price.append(seatsLeft);
     const choose=el('button','primary trip-button',trip?.id===t.id&&showSeats?'Ver mi selección':'Elegir asientos');
-    choose.type='button'; choose.disabled=busy;
+    choose.type='button'; choose.dataset.trip=t.id;
     choose.addEventListener('click',()=>selectTrip(t,true)); price.append(choose);
+    paintAvailability(t,seatsLeft,choose);
     content.append(company,schedule,price);
     const bottom=el('div','trip-bottom'), preview=el('div','amenity-preview');
     t.comodidades.slice(0,4).forEach(a=>preview.append(el('span','',a)));
     const details=el('details'); details.append(el('summary','','Ver '+t.comodidades.length+' comodidades'),el('p','',t.comodidades.join(' · ')));
     bottom.append(preview,details); card.append(content,bottom); $('trip-list').append(card);
+  }
+}
+/** Muestra los asientos libres de una salida; agotada, solo se puede abrir si es la reserva propia. */
+function paintAvailability(t,badge,button) {
+  const free=freeSeats.get(t.id), own=booking?.viajeId===t.id;
+  badge.className='seats-left';
+  if(free===undefined){badge.textContent='Consultando asientos…';badge.classList.add('pending');}
+  else if(free===null){badge.textContent='Disponibilidad no disponible';badge.classList.add('pending');}
+  else if(free===0){badge.textContent='Agotado';badge.classList.add('none');}
+  else if(free<=10){badge.textContent=(free===1?'¡Queda 1 asiento!':'¡Quedan '+free+' asientos!');badge.classList.add('few');}
+  else badge.textContent=free+' asientos libres';
+  const soldOut=free===0&&!own;
+  button.disabled=busy||soldOut;
+  if(soldOut)button.textContent='Agotado';
+}
+/** Consulta los asientos libres de las salidas visibles (pocas: una por empresa y servicio). */
+async function loadAvailability() {
+  const list=filteredTrips(), request=++availabilityRequest;
+  const results=await Promise.allSettled(list.map(t=>api('/api/viajes/'+t.id+'/asientos')));
+  if(request!==availabilityRequest)return;
+  list.forEach((t,i)=>freeSeats.set(t.id,results[i].status==='fulfilled'?results[i].value.filter(s=>s.estado==='DISPONIBLE').length:null));
+  for(const t of list){
+    const badge=document.querySelector('.seats-left[data-trip="'+t.id+'"]'),button=document.querySelector('.trip-button[data-trip="'+t.id+'"]');
+    if(badge&&button)paintAvailability(t,badge,button);
   }
 }
 function drawRoute() {
@@ -123,7 +155,7 @@ function applyFilters() {
   seatRequest++;
   const list=filteredTrips();
   trip=list.find(t=>t.id===trip?.id)||list[0]||null; selected=null; seats=[];
-  renderDestinations();renderCompanies();renderServices();renderTrips();
+  renderDestinations();renderCompanies();renderServices();renderTrips();loadAvailability();
   if (trip) {drawRoute();renderSummary();if(showSeats)refreshSeats();syncReviewCompany(trip.empresaId);}
   $('asientos').hidden=!trip||!showSeats;
 }
@@ -196,7 +228,7 @@ async function action(work){
   if(busy)return;
   seatRequest++;setBusy(true);
   try{await work();}catch(error){message(error.message,true);}
-  finally{setBusy(false);await refreshSeats();}
+  finally{setBusy(false);await refreshSeats();loadAvailability();}
 }
 $('booking-form').addEventListener('submit',e=>{
   e.preventDefault();const currentTrip=trip,seat=selected;
@@ -219,7 +251,7 @@ $('my-booking').addEventListener('click',()=>{
 $('destination').addEventListener('change',applyFilters);
 $('travel-date').addEventListener('change',applyFilters);
 $('company-filter').addEventListener('change',()=>{selectedService='';applyFilters();});
-$('sort').addEventListener('change',()=>renderTrips());
+$('sort').addEventListener('change',()=>{renderTrips();loadAvailability();});
 $('all-companies').addEventListener('click',()=>{$('company-filter').value='';selectedService='';applyFilters();});
 $('search-form').addEventListener('submit',e=>{e.preventDefault();applyFilters();$('salidas').scrollIntoView({behavior:'smooth',block:'start'});});
 
@@ -289,4 +321,5 @@ async function init(){
 init();
 setInterval(()=>{if(!busy)refreshSeats();},2000);
 setInterval(countdown,1000);
+setInterval(()=>{if(!busy&&trips.length)loadAvailability();},10000);
 setInterval(async()=>{if(!reviewBusy&&companies.length){try{companies=await api('/api/empresas');renderCompanies();await loadReviews();}catch{}}},10000);
