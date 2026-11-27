@@ -1,0 +1,11 @@
+{
+  "version": "0.3.0",
+  "fecha": "2026-10-19T20:23:00.400Z",
+  "verificado": [
+    "Laboratorio: seis botones reales, ejecución individual y conjunta, métricas, eventos, historial, comparación de tiempos, referencias de código y exportación JSON.",
+    "Laboratorio: bloqueo de botones durante ejecución, limpieza del historial y recuperación ante HTTP 429.",
+    "Portal: ocho destinos, tres empresas, cambio de recorrido, filtros y capacidades de 24/36/48 asientos.",
+    "Portal: retención, confirmación, cambio de fecha, opinión editable sin duplicar y comentarios como texto, sin HTML ejecutable."
+  ],
+  "limite": "JSDOM comprueba el DOM y las interacciones; no verifica el renderizado visual de un navegador."
+}

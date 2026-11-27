@@ -1,0 +1,28 @@
+# Compilación (cada proyecto Maven genera su propio target/)
+target/
+ejecutable/
+*.class
+
+# Secretos y configuración local (se versiona solo .env.example)
+.env
+
+# Registros
+*.log
+
+# Python para los gráficos de rendimiento
+.venv/
+__pycache__/
+
+# Herramientas descargadas por los scripts (PlantUML)
+.herramientas/
+
+# Datos crudos de las pruebas de rendimiento (se versiona resumen.csv)
+rendimiento/resultados/*/crudo/
+
+# IDE y sistema operativo
+.idea/
+.vscode/
+nbproject/private/
+*.iml
+.DS_Store
+Thumbs.db

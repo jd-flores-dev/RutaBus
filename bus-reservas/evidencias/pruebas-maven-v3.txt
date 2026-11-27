@@ -1,0 +1,19 @@
+-------------------------------------------------------------------------------
+Test set: pe.edu.reservas.ApiIntegracionTest
+-------------------------------------------------------------------------------
+Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.962 s -- in pe.edu.reservas.ApiIntegracionTest
+
+-------------------------------------------------------------------------------
+Test set: pe.edu.reservas.CatalogoYOpinionesTest
+-------------------------------------------------------------------------------
+Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.049 s -- in pe.edu.reservas.CatalogoYOpinionesTest
+
+-------------------------------------------------------------------------------
+Test set: pe.edu.reservas.InventarioEnMemoriaTest
+-------------------------------------------------------------------------------
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.212 s -- in pe.edu.reservas.InventarioEnMemoriaTest
+
+-------------------------------------------------------------------------------
+Test set: pe.edu.reservas.laboratorio.LaboratorioTest
+-------------------------------------------------------------------------------
+Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.955 s -- in pe.edu.reservas.laboratorio.LaboratorioTest

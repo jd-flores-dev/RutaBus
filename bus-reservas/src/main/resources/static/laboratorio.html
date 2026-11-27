@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RutaBus · Laboratorio de concurrencia</title>
+  <link rel="stylesheet" href="/styles.css?v=0.3.0">
+  <link rel="stylesheet" href="/laboratorio.css?v=0.3.0">
+  <script defer src="/laboratorio.js?v=0.3.0"></script>
+</head>
+<body>
+<header class="header"><a class="brand" href="/">RutaBus<span class="brand-dot">.</span></a><a href="/">Volver a viajes →</a></header>
+<main class="lab-main">
+  <section class="lab-hero">
+    <p class="eyebrow">PROGRAMACIÓN CONCURRENTE Y DISTRIBUIDA · VERSIÓN 0.3.0</p>
+    <h1>Observa la concurrencia.</h1>
+    <p>Ejecuta un escenario, sigue los hilos y contrasta el resultado con su código. Cada demostración usa datos propios y termina sus trabajadores al finalizar.</p>
+    <div class="lab-toolbar"><button type="button" class="primary" id="run-all">Ejecutar las seis demostraciones</button><button type="button" class="lab-secondary" id="download-results" disabled>Descargar evidencia JSON</button></div>
+    <p id="experiment-status" role="status" aria-live="polite">Elige una demostración para comenzar. La web de viajes sigue disponible.</p>
+  </section>
+  <section class="experiment-grid" aria-label="Demostraciones">
+    <article class="experiment-card"><span class="experiment-number">01</span><h2>Doble reserva</h2><p class="mechanism">Race condition · ReentrantLock</p><p>Dos compradores leen el mismo asiento libre. Compara la doble aceptación forzada con la versión protegida.</p><button type="button" data-experiment="reservas">Comparar variantes</button></article>
+    <article class="experiment-card"><span class="experiment-number">02</span><h2>Deadlock y solución</h2><p class="mechanism">ThreadMXBean · tryLock</p><p>Dos hilos se esperan mutuamente. La JVM detecta el ciclo; después se prueba un orden común con espera limitada.</p><button type="button" data-experiment="deadlock">Detectar y corregir</button></article>
+    <article class="experiment-card"><span class="experiment-number">03</span><h2>Secuencial frente a pool</h2><p class="mechanism">ExecutorService · Future</p><p>Doce tareas iguales, en secuencia y con tres trabajadores. Cada tarea incluye 60 ms de espera artificial.</p><button type="button" data-experiment="pool">Medir ambos modos</button></article>
+    <article class="experiment-card"><span class="experiment-number">04</span><h2>Tres puestos de atención</h2><p class="mechanism">Semaphore(3)</p><p>Diez clientes llegan al mismo servicio. Solo tres pueden ser atendidos a la vez; los demás esperan un permiso.</p><button type="button" data-experiment="semaforo">Atender a diez clientes</button></article>
+    <article class="experiment-card"><span class="experiment-number">05</span><h2>Embarque por etapas</h2><p class="mechanism">CyclicBarrier</p><p>Tres pasajeros completan identificación, validación y asignación. Todos terminan cada etapa antes de abrir la siguiente.</p><button type="button" data-experiment="embarque">Coordinar el embarque</button></article>
+    <article class="experiment-card"><span class="experiment-number">06</span><h2>Cola de trabajo</h2><p class="mechanism">Productor-Consumidor · BlockingQueue</p><p>Un productor, dos consumidores y un búfer de tres lugares. Sigue doce solicitudes hasta que todas sean procesadas.</p><button type="button" data-experiment="cola">Procesar las solicitudes</button></article>
+  </section>
+  <section class="panel lab-result" id="result-panel" hidden aria-labelledby="result-title">
+    <div class="result-heading"><div><p class="eyebrow" id="result-mechanism"></p><h2 id="result-title"></h2></div><span id="result-verdict" class="result-verdict"></span></div>
+    <p id="result-summary"></p><p id="result-meta" class="muted"></p>
+    <dl class="result-metrics" id="result-metrics"></dl>
+    <div id="timing-comparison" class="timing-comparison" hidden></div>
+    <details class="source-details"><summary>Dónde leer este escenario en NetBeans</summary><ul id="result-sources"></ul></details>
+    <h3>Secuencia observada</h3><p class="muted">Tiempos relativos medidos con System.nanoTime(). En una misma fase pueden intercalarse varios hilos.</p>
+    <div class="trace-scroll"><table class="trace-table"><thead><tr><th scope="col">N.º</th><th scope="col">ms</th><th scope="col">Fase</th><th scope="col">Hilo</th><th scope="col">Evento</th></tr></thead><tbody id="experiment-events"></tbody></table></div>
+  </section>
+  <section class="panel lab-history" id="history-panel" hidden><div class="result-heading"><h2>Resultados de esta sesión</h2><button type="button" class="lab-text-button" id="clear-results">Limpiar resultados</button></div><p class="muted">Selecciona una ejecución para revisar su secuencia. Se conservan las últimas 30 en esta página.</p><div id="history-list"></div></section>
+  <section class="panel laboratory lab-live"><p class="eyebrow">ACTIVIDAD DE LA APLICACIÓN DE VIAJES</p><h2>El servidor en este momento</h2><p class="muted">Estos contadores pertenecen a las reservas de la web y al cliente de carga. Las demostraciones anteriores llevan su propia evidencia.</p><div class="lab-metrics"><div><strong id="attempts">0</strong><span>Solicitudes de retención</span></div><div><strong id="created">0</strong><span>Retenciones creadas</span></div><div><strong id="conflicts">0</strong><span>Conflictos</span></div><div><strong id="payments">0 / 3</strong><span>Atenciones activas / límite</span></div></div><p id="lab-status" class="muted" role="status"></p><ol id="events" class="lab-events"></ol></section>
+  <p class="lab-footnote">Laboratorio local con datos en memoria. El deadlock usa locks de prueba y se interrumpe tras observarlo. Las mediciones incluyen esperas simuladas y no representan ventas reales ni un benchmark de CPU. Consulta docs/LABORATORIO.md para la sustentación y los límites.</p>
+</main>
+</body>
+</html>
