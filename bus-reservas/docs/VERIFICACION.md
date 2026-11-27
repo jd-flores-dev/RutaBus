@@ -21,6 +21,12 @@ contenedores. Cada etapa terminó con pruebas en verde y un commit (ver `git log
 
 Pruebas automáticas: 33 sin Docker y 40 `*IT` en bus-reservas; 4 `*IT` en notificaciones-worker.
 
+**Mejoras de interfaz (después de la v0.4.0).** Lista de salidas con asientos libres y orden en ambos
+sentidos, comprobante imprimible, temas Claro/Oscuro/Alto contraste y estado real en "Mi reserva".
+Solo cambian archivos de `static/`; la API y la lógica de concurrencia no se tocaron. Revisadas en el
+navegador en los tres temas, en escritorio y móvil, incluida la hoja de impresión; las 33 pruebas,
+las 40 `*IT` y las 4 del worker siguen pasando. Capturas en `docs/capturas/`.
+
 ### Verificación final desde cero
 
 27 de noviembre de 2026, con el commit `bf97312`. Se ejecutó `docker compose down -v`

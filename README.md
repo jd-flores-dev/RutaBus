@@ -50,6 +50,24 @@ Con un JDK 17 o superior, `bus-reservas\COMPILAR.bat` y luego `bus-reservas\INIC
 Es el modo de la versión 0.3.0: sin base de datos ni mensajería. Detalles en
 [bus-reservas/README.md](bus-reservas/README.md).
 
+## Interfaz
+
+- **Lista de salidas antes del mapa de asientos:** cada salida muestra empresa, salida y llegada,
+  servicio, precio y asientos libres ("¡Quedan N asientos!" o "Agotado"). Se ordena por precio u
+  hora en ambos sentidos. El mapa de asientos aparece recién al elegir una salida.
+- **Comprobante de reserva:** con la reserva confirmada, "Ver comprobante" muestra código, pasajero,
+  ruta, fecha, hora, empresa, asiento y precio, y se imprime o guarda en PDF desde el navegador.
+  Lleva el aviso "Comprobante de reserva — no válido como boleta de venta".
+- **Temas Claro, Oscuro y Alto contraste** en el portal y el laboratorio. La primera vez sigue la
+  preferencia del sistema; la elección se guarda en el navegador.
+- **"Mi reserva"** muestra el estado de la reserva de esta pestaña: "Apartado · m:ss" o "Confirmada".
+
+| Lista de salidas (Claro) | Asientos (Oscuro) |
+|---|---|
+| ![Lista de salidas con asientos libres](docs/capturas/lista-salidas-claro.jpg) | ![Mapa de asientos en tema oscuro](docs/capturas/asientos-oscuro.jpg) |
+| **Comprobante de reserva** | **Portal en Alto contraste** |
+| ![Comprobante de reserva](docs/capturas/comprobante.jpg) | ![Portal en tema de alto contraste](docs/capturas/portal-alto-contraste.jpg) |
+
 ## Pruebas
 
 ```powershell
