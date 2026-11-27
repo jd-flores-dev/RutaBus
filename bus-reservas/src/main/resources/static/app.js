@@ -25,6 +25,15 @@ function saveBooking(value) {
   if (value) sessionStorage.setItem('rutabus-reserva-v2',JSON.stringify(value));
   else sessionStorage.removeItem('rutabus-reserva-v2');
   $('my-booking').hidden = !value || !['RETENIDA','CONFIRMADA'].includes(value.estado);
+  paintMyBooking();
+}
+/** Estado real de la reserva en la cabecera (antes mostraba un "1" fijo). */
+function paintMyBooking() {
+  if (!booking) return;
+  if (booking.estado === 'CONFIRMADA') { $('my-booking-state').textContent = 'Confirmada'; return; }
+  if (booking.estado !== 'RETENIDA') return;
+  const seconds = Math.max(0, Math.ceil((Date.parse(booking.venceEn) - Date.now()) / 1000));
+  $('my-booking-state').textContent = 'Apartado · ' + Math.floor(seconds/60) + ':' + String(seconds%60).padStart(2,'0');
 }
 function baseTrips() { return trips.filter(t => t.destino === $('destination').value && t.fecha === $('travel-date').value); }
 function filteredTrips() {
@@ -201,9 +210,11 @@ function renderSummary() {
   $('booking-detail').textContent=booking.cliente+' · Asiento '+booking.asiento+(t?' · '+t.empresa+' · '+t.origen+' → '+t.destino:'');
   $('booking-code').textContent='Código de reserva: '+booking.id;
   $('confirm-button').hidden=$('cancel-button').hidden=!held;
+  $('voucher-button').hidden=booking.estado!=='CONFIRMADA';
   $('confirm-button').disabled=$('cancel-button').disabled=busy;countdown();
 }
 function countdown(){
+  paintMyBooking();
   if(!booking||booking.estado!=='RETENIDA'){$('countdown').textContent='';return;}
   const seconds=Math.max(0,Math.ceil((Date.parse(booking.venceEn)-Date.now())/1000));
   $('countdown').textContent=seconds?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' para confirmar':'Comprobando disponibilidad…';
@@ -239,7 +250,7 @@ $('booking-form').addEventListener('submit',e=>{
   });
 });
 $('confirm-button').addEventListener('click',()=>action(async()=>{
-  saveBooking(await api('/api/reservas/'+booking.id+'/confirmacion',{method:'POST'}));message('Tu reserva está confirmada. ¡Que tengas un excelente viaje!');
+  saveBooking(await api('/api/reservas/'+booking.id+'/confirmacion',{method:'POST'}));message('Tu reserva está confirmada. Puedes ver e imprimir tu comprobante. ¡Que tengas un excelente viaje!');
 }));
 $('cancel-button').addEventListener('click',()=>action(async()=>{
   saveBooking(await api('/api/reservas/'+booking.id,{method:'DELETE'}));message('Asiento liberado. Puedes elegir otro cuando quieras.');
@@ -247,6 +258,28 @@ $('cancel-button').addEventListener('click',()=>action(async()=>{
 $('my-booking').addEventListener('click',()=>{
   if(!booking||busy)return;const t=trips.find(t=>t.id===booking.viajeId);if(!t)return;
   $('destination').value=t.destino;$('travel-date').value=t.fecha;$('company-filter').value=t.empresaId;selectedService=t.servicio;trip=t;applyFilters();selectTrip(t,true);
+});
+/** Comprobante imprimible de una reserva confirmada (no es una boleta de venta). */
+function openVoucher(){
+  if(booking?.estado!=='CONFIRMADA')return;
+  const t=trips.find(t=>t.id===booking.viajeId), set=(id,text)=>{$(id).textContent=text;};
+  const longDate=d=>new Date(d+'T12:00:00').toLocaleDateString('es-PE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  set('v-code',booking.id);set('v-passenger',booking.cliente);
+  set('v-route',t?t.origen+' → '+t.destino:booking.viajeId);
+  set('v-date',t?longDate(t.fecha):'—');set('v-time',t?time(t.salida):'—');
+  set('v-arrival',t?dateLabel(t.llegada.split('T')[0])+' · '+time(t.llegada.split('T')[1]):'—');
+  set('v-company',t?t.empresa:'—');set('v-service',t?t.servicio:'—');
+  set('v-seat',String(booking.asiento).padStart(2,'0'));set('v-price',t?money(t.precio):'—');
+  set('v-state','Confirmada');set('v-issued',new Date().toLocaleString('es-PE',{dateStyle:'medium',timeStyle:'short'}));
+  $('comprobante').showModal();
+}
+$('voucher-button').addEventListener('click',openVoucher);
+$('voucher-close').addEventListener('click',()=>$('comprobante').close());
+$('voucher-print').addEventListener('click',()=>{
+  // El titulo de la pagina es el nombre sugerido del PDF.
+  const title=document.title;document.title='Comprobante RutaBus '+booking.id.slice(0,8).toUpperCase();
+  window.addEventListener('afterprint',()=>{document.title=title;},{once:true});
+  window.print();
 });
 $('destination').addEventListener('change',applyFilters);
 $('travel-date').addEventListener('change',applyFilters);
