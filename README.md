@@ -28,7 +28,7 @@ Requisitos: **Docker Desktop** (con WSL2 en Windows) y unos 4 GB de memoria libr
 El manual completo, con la solución de problemas, está en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
 
 ```powershell
-git clone <url-de-este-repositorio> RutaBus
+git clone https://github.com/jd-flores-dev/RutaBus.git RutaBus
 cd RutaBus
 copy .env.example .env        # y cambia las tres claves
 docker compose build          # la primera vez tarda unos minutos
