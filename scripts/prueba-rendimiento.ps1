@@ -4,7 +4,8 @@
 #   .\scripts\prueba-rendimiento.ps1 -Rapida     # comprobacion corta (1 usuario, 1 repeticion)
 #
 # Requiere el sistema levantado: docker compose up -d --wait
-# ATENCION: antes de cada corrida vacia las tablas reserva y evento_outbox de la base de Docker Compose
+# ATENCION: antes de cada corrida vacia reserva y evento_outbox, la cola de notificaciones y las
+# tablas del worker (notificacion, evento_procesado) de Docker Compose
 # (para que todas las corridas empiecen igual). No toca el catalogo ni las opiniones.
 #
 # Resultado en rendimiento\resultados\<fecha>\:
@@ -51,6 +52,14 @@ function Invoke-Sql([string] $sql) {
     (docker compose exec -T postgres psql -U rutabus -d rutabus -tA -c $sql | Out-String).Trim()
 }
 
+# Deja reservas, outbox, cola y notificaciones en el mismo estado vacio antes de cada corrida.
+# Vaciar solo reservas y outbox descuadraria "eventos = notificaciones" en la base del worker.
+function Clear-Datos {
+    Invoke-Sql 'TRUNCATE reserva, evento_outbox' | Out-Null
+    docker compose exec -T rabbitmq rabbitmqctl -q purge_queue notificaciones.reserva-confirmada 2>$null | Out-Null
+    docker compose exec -T postgres psql -U rutabus -d notificaciones -tA -c 'TRUNCATE notificacion, evento_procesado' | Out-Null
+}
+
 function Get-Reparto {
     $vistas = @{}
     for ($i = 0; $i -lt 8; $i++) {
@@ -85,7 +94,7 @@ function Invoke-Carga([string] $config, [string] $escenario, [int] $usuarios, [i
 function Invoke-Corrida([string] $config, [string] $escenario, [int] $usuarios, [int] $rep) {
     $etiqueta = "$config,$escenario,$usuarios,$rep"
     Set-Content -Path $marca -Value $etiqueta
-    Invoke-Sql 'TRUNCATE reserva, evento_outbox' | Out-Null
+    Clear-Datos
     Write-Host "-- $config | escenario $escenario | $usuarios usuarios | repeticion $rep"
     Invoke-Carga $config $escenario $usuarios $rep $Rampa $Medicion $salida
     Start-Sleep -Seconds 2   # deja terminar respuestas tardias antes del control
@@ -117,7 +126,7 @@ Repeticiones: $Repeticiones | Usuarios A: $($Usuarios -join ', ') | Usuarios B: 
 Rampa descartada: $Rampa s | Medicion: $Medicion s | Pausa: $Pausa s
 Calentamiento de la JVM tras cada cambio de configuracion: $Calentamiento s con 10 usuarios (escenario A, descartado)
 Orden de configuraciones: se alterna en cada repeticion
-Antes de cada corrida: TRUNCATE reserva, evento_outbox
+Antes de cada corrida: TRUNCATE reserva, evento_outbox, notificacion, evento_procesado y vaciado de la cola
 "@
 
     # docker stats cada 5 s, etiquetado con la corrida en curso.
@@ -145,7 +154,7 @@ Antes de cada corrida: TRUNCATE reserva, evento_outbox
                 Set-Configuracion $config
                 Write-Host "   Calentamiento de la JVM: $Calentamiento s (descartado)"
                 Set-Content -Path $marca -Value 'calentamiento'
-                Invoke-Sql 'TRUNCATE reserva, evento_outbox' | Out-Null
+                Clear-Datos
                 Invoke-Carga "calentamiento-$config" 'A' 10 $rep 0 $Calentamiento (Join-Path $salida 'calentamiento') | Out-Null
                 foreach ($u in $Usuarios) { Invoke-Corrida $config 'A' $u $rep }
                 foreach ($u in $UsuariosB) { Invoke-Corrida $config 'B' $u $rep }
@@ -155,7 +164,9 @@ Antes de cada corrida: TRUNCATE reserva, evento_outbox
 
     Write-Host "== Resultados en $salida"
     $python = Join-Path $raiz '.venv\Scripts\python.exe'
-    if (Test-Path $python) { & $python -I (Join-Path $raiz 'rendimiento\graficos.py') $salida }
+    # La comprobacion rapida no reemplaza las figuras y la tabla oficiales del informe.
+    if ($Rapida) { Write-Host 'Comprobacion rapida: no se regeneran las figuras del informe.' }
+    elseif (Test-Path $python) { & $python -I (Join-Path $raiz 'rendimiento\graficos.py') $salida }
     else { Write-Host 'Sin .venv: para los graficos ver rendimiento\README.md' }
 } finally {
     if ($muestreo) { Stop-Job $muestreo; Remove-Job $muestreo }
