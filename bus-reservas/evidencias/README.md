@@ -30,6 +30,8 @@ El navegador descarga el JSON a la carpeta de descargas del equipo.
   - e2e-20261127-123529.txt: prueba estricta final, después de las caídas de una
     instancia, RabbitMQ y el worker: 45 ventas = 45 eventos = 45 notificaciones.
   - laboratorio-20261127-123532-429.json: las 6 demostraciones por Nginx.
+- e2e-20261127-205702.txt: prueba estricta de extremo a extremo tras las mejoras de interfaz,
+  sobre volúmenes nuevos (10 ventas = 10 eventos = 10 notificaciones).
 
 Los tiempos son propios de la máquina y la carga de esa ejecución.
 Para el informe del grupo, genera tus propias evidencias y capturas en el

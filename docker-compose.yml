@@ -84,7 +84,9 @@ services:
     cpus: 0.5
     healthcheck:
       # check_running: el servicio de mensajeria ya acepta conexiones (ping solo prueba el nodo Erlang).
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      # Se ejecuta como el usuario rabbitmq (gosu): como root, en el primer arranque de un volumen
+      # nuevo crearia .erlang.cookie con dueno root y RabbitMQ no podria leerlo (eacces).
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "check_running"]
       interval: 10s
       timeout: 5s
       retries: 6
