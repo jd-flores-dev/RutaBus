@@ -188,11 +188,13 @@ independencia de la configuración del servicio del portal.
 
 ## Prueba posterior en red local
 
-1. Inicia con .\INICIAR.bat --server.address=0.0.0.0.
-2. Consulta la IPv4 del servidor con ipconfig.
-3. Otra PC de la misma red abre http://IP-DEL-SERVIDOR:8080/hola.
+1. Inicia con .\INICIAR.bat --server.address=0.0.0.0: la web (8080) y los sockets (5000) escuchan en la red.
+2. Ejecuta ..\scripts\abrir-red-local.ps1: muestra la IPv4, revisa el perfil de red y crea las reglas del
+   firewall solo para redes privadas (ver docs\DESPLIEGUE.md, sección 8).
+3. Otra PC de la misma red abre http://IP-DEL-SERVIDOR:8080/hola, o el cliente de escritorio con esa IP.
 4. Todas las PCs usan ese mismo servidor para competir por el mismo inventario.
 5. Comprueba las reglas de acceso con el responsable del laboratorio si hay bloqueo.
+6. Al terminar, ..\scripts\cerrar-red-local.ps1 quita las reglas.
 
 0.0.0.0 es la dirección de escucha, no la URL del cliente.
 127.0.0.1 siempre se refiere al equipo donde se abre.

@@ -49,8 +49,9 @@ Son solo para tu PC, y `.env` no se sube a git. Las demás variables tienen valo
 
 | Variable | Por defecto | Para qué |
 |---|---|---|
-| `HTTP_ESCUCHA` | `127.0.0.1` | `0.0.0.0` permite entrar desde otras PCs de la red local |
+| `HTTP_ESCUCHA` | `127.0.0.1` | `0.0.0.0` permite entrar desde otras PCs de la red local, a la web y a los sockets (sección 8) |
 | `HTTP_PUERTO` | `8080` | Puerto de la web en tu PC |
+| `SOCKET_PUERTO` | `5000` | Puerto de los sockets TCP del cliente de escritorio |
 | `NGINX_CONF` | `dos-instancias` | `una-instancia` deja solo `reservas-1` detrás de Nginx (comparación de rendimiento) |
 | `DB_PUERTO_HOST`, `RABBIT_PUERTO_GESTION` | `5432`, `15672` | Cámbialos si esos puertos están ocupados |
 
@@ -126,8 +127,79 @@ docker compose start notificaciones-worker   # ...y al volver procesa lo acumula
 
 ## 8. Acceso desde otra PC de la red local
 
-1. En `.env`: `HTTP_ESCUCHA=0.0.0.0`, y luego `docker compose up -d --wait`.
-2. Busca la IPv4 de la PC con `ipconfig`.
-3. Desde la otra PC, abre `http://<IPv4>:8080/hola`.
-4. Si el firewall de Windows lo bloquea, permite el puerto 8080 solo en redes privadas.
-   La base de datos y RabbitMQ siguen sin exponerse a la red.
+Una PC es el **servidor** y las demás son **clientes**: el cliente de escritorio, o un navegador en otra PC
+o en un celular. Todas deben estar en la **misma red**. Solo se abren dos puertos: **8080** (web y API REST)
+y **5000** (sockets TCP). PostgreSQL (5432) y la consola de RabbitMQ (15672) siguen publicados solo en
+`127.0.0.1`.
+
+> **Advertencia: el Wi-Fi de la universidad.** Muchas redes institucionales o de invitados **aíslan a los
+> equipos entre sí** (aislamiento de clientes, *AP isolation*): cada PC llega a Internet, pero no a las otras
+> PCs. Si todo está bien configurado y aun así no conectan, la causa es la red. **Plan B:** el hotspot de un
+> celular (todas las PCs conectadas a él) o un router propio, sin cable a la red de la universidad. Pruébalo
+> antes de la sustentación.
+
+### 8.1 En la PC servidor
+
+1. En `.env`, pon `HTTP_ESCUCHA=0.0.0.0` y levanta el sistema:
+
+   ```powershell
+   docker compose up -d --wait
+   ```
+
+   En **modo memoria**, sin Docker, ejecuta primero `bus-reservas\COMPILAR.bat`, para que el ejecutable traiga
+   el servidor de sockets, y luego `bus-reservas\INICIAR.bat --server.address=0.0.0.0`. La web y los sockets
+   escuchan juntos en la red.
+
+2. Prepara la red con el script:
+
+   ```powershell
+   .\scripts\abrir-red-local.ps1
+   ```
+
+   - **Muestra la IPv4** de la PC en la red local.
+   - **Avisa si el perfil de red de Windows es Público** y explica cómo pasarlo a Privado. No lo cambia por ti:
+     hazlo solo en una red de confianza (tu casa, tu hotspot, el router del grupo).
+   - **Comprueba la escucha:** que 8080 y 5000 escuchen en la red, y que 5432 y 15672 sigan solo en esta PC.
+   - **Crea, si faltan, las reglas de entrada** del firewall: TCP 8080 y 5000, **solo en el perfil Privado**
+     (grupo "RutaBus"). Antes de crearlas pregunta, y Windows pide permiso de administrador.
+   - **Avisa si hay una regla de bloqueo** para Java o Docker en el perfil Privado. Windows la crea si alguna vez
+     se pulsó "Cancelar" en su aviso del firewall, y le gana a cualquier regla que permita la entrada.
+   - **Imprime lo que deben escribir los clientes.**
+
+   Con `-SoloRevisar` solo hace el diagnóstico, sin cambiar nada.
+
+3. Anota la IP que mostró el script, por ejemplo `192.168.1.20`.
+
+### 8.2 En cada PC cliente
+
+| Cliente | Qué hacer |
+|---|---|
+| Cliente de escritorio | Copia `rutabus-cliente-0.5.0.jar` e `INICIAR-CLIENTE.bat` a una carpeta y ejecuta `INICIAR-CLIENTE.bat 192.168.1.20`. Requiere Java 17 o superior ([cliente-escritorio/README.md](../cliente-escritorio/README.md)). En la pantalla de conexión, "Probar conexión" revisa los dos puertos por separado |
+| Navegador o celular | `http://192.168.1.20:8080` |
+| Probar los puertos | `Test-NetConnection 192.168.1.20 -Port 8080` y `-Port 5000` (`TcpTestSucceeded : True`) |
+
+`0.0.0.0` es la dirección de escucha del servidor, no la que se escribe en el cliente. `127.0.0.1` siempre se
+refiere a la propia PC.
+
+### 8.3 Al terminar
+
+```powershell
+.\scripts\cerrar-red-local.ps1
+```
+
+Quita las reglas del grupo "RutaBus", también con permiso de administrador. Después vuelve a poner
+`HTTP_ESCUCHA=127.0.0.1` en `.env` y ejecuta `docker compose up -d --wait`. Si cambiaste el perfil de red a
+Privado y no es tu red, vuelve a ponerlo en Público.
+
+### 8.4 Si no conecta
+
+| Síntoma | Causa probable | Qué hacer |
+|---|---|---|
+| El script dice que el perfil es **Público** | Windows trata la red como no confiable: las reglas de RutaBus no aplican | Si es tu red: Configuración → Red e Internet → la red → **Red privada**. Si no lo es, usa tu hotspot |
+| "Escucha solo en esta PC" | Falta `HTTP_ESCUCHA=0.0.0.0`, o `INICIAR.bat` se abrió sin `--server.address=0.0.0.0` | Corrígelo y vuelve a levantar el servidor; repite el script |
+| La web abre en otra PC, pero el cliente no conecta al 5000 | Falta la regla del 5000, o el ejecutable de modo memoria es anterior a la v0.5 | Repite `abrir-red-local.ps1`; en modo memoria ejecuta `COMPILAR.bat` |
+| `Test-NetConnection` falla desde el cliente y el script del servidor está todo en `[OK]` | El Wi-Fi aísla a los equipos (habitual en la universidad), o hay un firewall de otro antivirus | Usa el hotspot de un celular o un router propio; revisa el antivirus |
+| El script avisa de una **regla de bloqueo** para `java`, `javaw` o Docker | Alguien pulsó "Cancelar" en el aviso del firewall de Windows | Firewall de Windows Defender → Configuración avanzada → Reglas de entrada → desactiva esa regla |
+| Funcionaba y dejó de conectar | La IP del servidor cambió (DHCP), por ejemplo al reconectar el Wi-Fi o al cambiar de red | Vuelve a ejecutar `abrir-red-local.ps1` y usa la IP nueva |
+| `INICIAR-CLIENTE.bat` dice que no encuentra Java, o que la versión es anterior a la 17 | La PC cliente no tiene Java 17 | Instala [Temurin 17](https://adoptium.net/temurin/releases/?version=17) y abre el `.bat` otra vez |
+| El script del servidor no muestra ninguna IPv4 | La PC no está conectada a ninguna red con puerta de enlace | Conéctala a la misma red que los clientes |

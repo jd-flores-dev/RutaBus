@@ -91,6 +91,10 @@ Con el sistema levantado (`docker compose up -d --wait`):
 | `scripts\prueba-e2e.ps1` | Recorrido completo: venta → evento → notificación, más las consultas de control |
 | `scripts\prueba-rendimiento.ps1` | Matriz de rendimiento (unos 35 min). Ver [rendimiento/README.md](rendimiento/README.md) |
 
+Para usar el sistema desde otras PCs de la red local, `scripts\abrir-red-local.ps1` revisa la red y crea
+las reglas del firewall (solo redes privadas), y `scripts\cerrar-red-local.ps1` las quita. Ver
+[docs/DESPLIEGUE.md](docs/DESPLIEGUE.md), sección 8.
+
 ## Resultados principales
 
 - **1/99** con 100 solicitudes simultáneas al mismo asiento, repartidas entre dos instancias.

@@ -125,8 +125,8 @@ Empieza guardando docs/plan-v0.5.md y luego la ETAPA 0 en modo plan.
 | Plan | Hecho | `032f70c` | Rama `feature/v0.5-cliente-servidor` creada desde `main`; pedido guardado en este archivo. |
 | 0. Color del asiento propio | Hecho | `d0ec133` | Ver detalle abajo. |
 | 1. Servidor de sockets TCP | Hecho | `d1bc7ef` | Ver detalle abajo. |
-| 2. Cliente de escritorio | Hecho | (commit de la etapa 2) | Ver detalle abajo. |
-| 3. Acceso desde la red local | Pendiente | | |
+| 2. Cliente de escritorio | Hecho | `cf4a417` | Ver detalle abajo. |
+| 3. Acceso desde la red local | Hecho | (commit de la etapa 3) | Ver detalle abajo. |
 | 4. Documentación y versión | Pendiente | | |
 | 5. Guion de la demostración | Pendiente | | |
 | 6. Administrador (opcional) | No pedida | | |
@@ -241,4 +241,59 @@ Empieza guardando docs/plan-v0.5.md y luego la ETAPA 0 en modo plan.
   - **"Probar conexión":** respuesta correcta en 8080 y 5000, y mensajes claros para un puerto cerrado, un nombre
     inexistente y una IP que no contesta.
   - Las capturas de pantalla se agregarán al README en la etapa 4.
+
+### Etapa 3: acceso desde la red local
+
+- **`scripts/abrir-red-local.ps1`.** Primero revisa y después actúa:
+  - **IPv4:** muestra la de la red local. Solo cuenta los adaptadores con puerta de enlace; deja fuera WSL,
+    Docker, Hyper-V y las direcciones `169.254.x`.
+  - **Perfil de red:** avisa si es Público o de dominio y explica cómo pasarlo a Privado, con la interfaz o con
+    `Set-NetConnectionProfile`. No lo cambia por su cuenta.
+  - **Escucha:** revisa los puertos 8080 y 5000 con `Get-NetTCPConnection`, mostrando el proceso de cada uno.
+    Si escuchan solo en `127.0.0.1`, da el arreglo para Docker o para modo memoria. También vigila que 5432 y
+    15672 sigan solo en esta PC.
+  - **Reglas del firewall:** crea, si faltan, las de entrada TCP 8080 y 5000 **solo en el perfil Privado**, en
+    el grupo "RutaBus":
+    - Si una existe pero está mal configurada, la reemplaza.
+    - Pregunta `[S/N]`, o no pregunta con `-Confirmar`, y se relanza como administrador con su aviso UAC.
+  - **Reglas de bloqueo:** avisa si hay alguna para `java`, `javaw`, `com.docker.backend` o `wslrelay` en el
+    perfil Privado. Windows la crea al pulsar "Cancelar" en su aviso, y le gana a cualquier permiso.
+  - **Prueba local:** se conecta a la IP de la red desde la misma PC. Eso comprueba la escucha, no el firewall.
+  - **Instrucciones para los clientes:** las imprime.
+  - **Opciones:** `-SoloRevisar` (solo diagnóstico) y `-Puertos`.
+- **`scripts/cerrar-red-local.ps1`:** quita solo las reglas del grupo "RutaBus", con la misma confirmación y
+  elevación, y recuerda cómo volver a `127.0.0.1`.
+- **Estilo:** los scripts son ASCII con CRLF, sin BOM, como los demás de `scripts/`, para que PowerShell 5.1
+  los lea igual en cualquier PC.
+- **Documentación:**
+  - `DESPLIEGUE.md` §8 reescrita:
+    - advertencia sobre el aislamiento del Wi-Fi de la universidad, con el plan B (hotspot del celular o router
+      propio);
+    - pasos en el servidor para Docker y para modo memoria;
+    - tabla para los clientes y cómo cerrar al terminar;
+    - tabla "Si no conecta" con 8 casos.
+  - `SOCKET_PUERTO` en la tabla de variables. Ajustes en `.env.example`, `bus-reservas/README.md` (prueba en red
+    local) y el README principal.
+- **Verificación en la PC de desarrollo**, conectada a un Wi-Fi con perfil **Público**:
+  - **Diagnóstico con el stack detenido:** avisó del perfil Público, de que nada escuchaba y de que faltaban las
+    reglas. Detectó dos reglas de bloqueo reales para `javaw`; como son solo del perfil Público, la versión
+    final ya no las marca.
+  - **Con `HTTP_ESCUCHA=0.0.0.0`** (solo para la prueba, sin cambiar `.env`):
+    - 8080 y 5000 escuchando en la red (`com.docker.backend`), y 5432 y 15672 solo en `127.0.0.1`;
+    - el cliente conectó por la IP de la red a los dos puertos.
+  - **Modo memoria** con `--server.address=0.0.0.0`: el servidor de sockets escuchó en `0.0.0.0:5000`, y el
+    diagnóstico y el cliente funcionaron por la IP de la red.
+  - **Reglas con aviso UAC real:** creadas (Allow, Inbound, TCP 8080 y 5000, perfil Private) y quitadas con
+    `cerrar-red-local.ps1`. Una segunda ejecución confirmó que no quedó ninguna. El perfil del Wi-Fi no se tocó,
+    y Nginx volvió a `127.0.0.1`.
+  - Probar desde otra PC o un celular queda para la demostración (etapa 5).
+- **Errores corregidos durante la prueba:**
+  - en PowerShell 5.1, una función que devuelve un solo elemento entrega el objeto sin `.Count`, y faltaba el
+    aviso de 5432 y 15672;
+  - al relanzar como administrador con `-File`, la lista de puertos llegaba como texto.
+- **Observaciones:**
+  - `bus-reservas\ejecutable\bus-reservas-0.4.0.jar` es anterior a la etapa 1. Para usar los sockets en modo
+    memoria hay que volver a ejecutar `COMPILAR.bat`; está anotado en la §8.
+  - Al recrear Nginx, RabbitMQ también se recreó y el worker quedó `unhealthy` unos 40 s antes de recuperarse
+    solo. Los hashes de configuración coinciden, y no tiene relación con esta etapa.
 
