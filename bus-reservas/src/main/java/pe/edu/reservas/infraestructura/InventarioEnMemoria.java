@@ -5,6 +5,9 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import pe.edu.reservas.dominio.*;
 import pe.edu.reservas.dominio.Modelo.*;
 import static pe.edu.reservas.dominio.ErrorReserva.Tipo.*;
@@ -13,8 +16,13 @@ import static pe.edu.reservas.dominio.ErrorReserva.Tipo.*;
  * Primer adaptador de persistencia: todo vive en UNA JVM y se pierde al reiniciar.
  * El mapa concurrente protege sus operaciones; el lock de cada asiento protege
  * la regla compuesta de comprobar disponibilidad y modificar la reserva.
+ *
+ * Cada cambio de estado de un asiento se avisa (CambioAsiento) DENTRO de su lock: asi los avisos
+ * de un mismo asiento salen en el mismo orden que los cambios. El oyente no debe bloquearse
+ * (el servidor de sockets solo encola el mensaje).
  */
 public final class InventarioEnMemoria implements InventarioReservas {
+    private static final Logger LOG = LoggerFactory.getLogger(InventarioEnMemoria.class);
     private static final class Asiento {
         // Todos los compradores del mismo viaje/asiento comparten este lock.
         final ReentrantLock lock = new ReentrantLock();
@@ -26,13 +34,19 @@ public final class InventarioEnMemoria implements InventarioReservas {
     private final List<Viaje> viajes;
     private final Map<String, List<Asiento>> inventario = new ConcurrentHashMap<>();
     private final Map<UUID, Reserva> reservas = new ConcurrentHashMap<>();
+    private final Consumer<CambioAsiento> avisos;
 
     public InventarioEnMemoria(Clock reloj, Duration retencion) {
+        this(reloj, retencion, cambio -> { });
+    }
+
+    public InventarioEnMemoria(Clock reloj, Duration retencion, Consumer<CambioAsiento> avisos) {
         if (retencion.isNegative() || retencion.isZero()) {
             throw new IllegalArgumentException("La retencion debe ser positiva.");
         }
         this.reloj = reloj;
         this.retencion = retencion;
+        this.avisos = Objects.requireNonNull(avisos);
         viajes = CatalogoViajes.crear(reloj);
         for (Viaje viaje : viajes) {
             List<Asiento> lista = new ArrayList<>();
@@ -61,6 +75,12 @@ public final class InventarioEnMemoria implements InventarioReservas {
         return resultado;
     }
 
+    /** Solo se invoca con el lock del asiento adquirido. Un aviso que falla nunca deshace una venta. */
+    private void avisar(String viajeId, int numero, EstadoAsiento estado, Instant venceEn) {
+        try { avisos.accept(new CambioAsiento(viajeId, numero, estado, venceEn)); }
+        catch (RuntimeException e) { LOG.warn("No se pudo avisar el cambio del asiento {}/{}: {}", viajeId, numero, e.toString()); }
+    }
+
     /** Solo se invoca con el lock del asiento adquirido. */
     private void expirarSiCorresponde(Asiento asiento) {
         if (asiento.reservaActual == null) return;
@@ -68,6 +88,7 @@ public final class InventarioEnMemoria implements InventarioReservas {
         if (actual.estado() == EstadoReserva.RETENIDA && !reloj.instant().isBefore(actual.venceEn())) {
             reservas.put(actual.id(), actual.conEstado(EstadoReserva.EXPIRADA));
             asiento.reservaActual = null;
+            avisar(actual.viajeId(), actual.asiento(), EstadoAsiento.DISPONIBLE, null);
         }
     }
 
@@ -109,6 +130,7 @@ public final class InventarioEnMemoria implements InventarioReservas {
                 EstadoReserva.RETENIDA, ahora, ahora.plus(retencion));
             reservas.put(nueva.id(), nueva);
             asiento.reservaActual = nueva.id();
+            avisar(viajeId, numero, EstadoAsiento.RETENIDO, nueva.venceEn());
             return nueva;
         } finally { asiento.lock.unlock(); }
     }
@@ -136,6 +158,7 @@ public final class InventarioEnMemoria implements InventarioReservas {
             }
             Reserva confirmada = actual.conEstado(EstadoReserva.CONFIRMADA);
             reservas.put(id, confirmada);
+            avisar(actual.viajeId(), actual.asiento(), EstadoAsiento.VENDIDO, null);
             return confirmada;
         } finally { asiento.lock.unlock(); }
     }
@@ -154,6 +177,7 @@ public final class InventarioEnMemoria implements InventarioReservas {
             Reserva cancelada = actual.conEstado(EstadoReserva.CANCELADA);
             reservas.put(id, cancelada);
             asiento.reservaActual = null;
+            avisar(actual.viajeId(), actual.asiento(), EstadoAsiento.DISPONIBLE, null);
             return cancelada;
         } finally { asiento.lock.unlock(); }
     }

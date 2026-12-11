@@ -124,7 +124,7 @@ Empieza guardando docs/plan-v0.5.md y luego la ETAPA 0 en modo plan.
 |---|---|---|---|
 | Plan | Hecho | `032f70c` | Rama `feature/v0.5-cliente-servidor` creada desde `main`; pedido guardado en este archivo. |
 | 0. Color del asiento propio | Hecho | (commit de la etapa 0) | Ver detalle abajo. |
-| 1. Servidor de sockets TCP | Pendiente | | |
+| 1. Servidor de sockets TCP | Hecho | (commit de la etapa 1) | Ver detalle abajo. |
 | 2. Cliente de escritorio | Pendiente | | |
 | 3. Acceso desde la red local | Pendiente | | |
 | 4. Documentación y versión | Pendiente | | |
@@ -148,3 +148,36 @@ Empieza guardando docs/plan-v0.5.md y luego la ETAPA 0 en modo plan.
   (`.claude/launch.json`, puerto 8090) con un asiento apartado por otro, uno vendido, uno propio y una selección,
   en los temas claro, oscuro y alto contraste; sin errores en la consola. Las 4 pruebas del worker no se
   ejecutaron: la etapa no lo toca.
+
+### Etapa 1: servidor de sockets TCP
+
+- **Decisión aprobada:** los cambios de asiento se avisan entre instancias con **LISTEN/NOTIFY de PostgreSQL**
+  (no con RabbitMQ). `pg_notify` va dentro de la misma transacción que el cambio: solo se avisa lo que hizo commit,
+  en el orden de los commits, y los avisos siguen aunque RabbitMQ esté caído.
+- **Avisos:** `InventarioPostgres` hace `pg_notify('rutabus_asientos', …)` al retener, confirmar, cancelar y vencer
+  (el expirador avisa en la misma sentencia, con `RETURNING`). `InventarioEnMemoria` avisa directo dentro del lock
+  del asiento. `EscuchaPostgres` (conexión propia con `LISTEN`, reconexión de 1 a 5 s) reparte los avisos de todas
+  las instancias a los clientes de la suya.
+- **Servidor (`pe.edu.reservas.sockets`):** `ServidorSockets` (SmartLifecycle, hilo aceptador, `Semaphore` de 50
+  conexiones, pools fijos de lectores y escritores, PING cada 15 s, `setSoTimeout` de 45 s, apagado con `ADIOS`);
+  `ConexionCliente` (cola `ArrayBlockingQueue` de 256 mensajes por cliente, productor-consumidor; si se llena, se
+  desconecta solo a ese cliente); `ProtocoloSockets` (cada comando llama a `ServicioReservas`); `Suscripciones` y
+  `MensajesSockets`.
+- **Protocolo:** los comandos pedidos más los agregados aprobados: `id` opcional que se devuelve, el estado actual
+  de los asientos en la respuesta de `SUSCRIBIR`, `RESINCRONIZAR` y `ADIOS`. Además `CONSULTAR {reservaId}`, que el
+  cliente de escritorio usará al reconectarse, y el código `INTERNO` para un error inesperado.
+- **Despliegue:** Nginx balancea el 5000 con el módulo `stream` (round-robin por conexión; `dos-instancias-tcp.conf`
+  y `una-instancia-tcp.conf`), publicado con `HTTP_ESCUCHA` (127.0.0.1 por defecto) y `SOCKET_PUERTO`.
+  `EXPOSE 8080 5000` en el Dockerfile. El driver de PostgreSQL pasa a ámbito `compile` (`PGConnection`).
+- **Pruebas nuevas:** 14 unitarias (`ServidorSocketsTest`, `ServidorSocketsLimitesTest`, `ConexionClienteTest`) y
+  4 de integración (`SocketsDosInstanciasIT`, la prueba distribuida). En las pruebas el socket usa un puerto libre
+  (`src/test/resources/config/application.properties`).
+- **Verificación:** `mvnw clean verify -Pintegracion`: 47 unitarias (33 + 14) y 44 de integración (40 + 4) en verde.
+  Las pruebas de sockets se repitieron 3 veces sin fallas. Con `docker compose up -d --wait`: por el 5000 de Nginx
+  las conexiones alternan entre `reservas-1` y `reservas-2`; un cliente suscrito en `reservas-2` recibió los
+  `ASIENTO_CAMBIO` de reservas hechas por REST en las dos instancias; `docker compose stop reservas-1` tardó 1.2 s,
+  el cliente conectado recibió `ADIOS` y las conexiones nuevas fueron a `reservas-2`; con RabbitMQ detenido se
+  confirmó una venta y los avisos `RETENIDO` y `VENDIDO` llegaron igual. Las 4 pruebas del worker no se ejecutaron
+  (no cambió).
+- **Nota:** con el stack de Docker Compose levantado, la suite de integración compite por la memoria de WSL y una
+  prueba existente llegó a su límite de tiempo; con el stack detenido pasa siempre (mismos tiempos que antes del cambio).

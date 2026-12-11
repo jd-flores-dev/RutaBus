@@ -137,9 +137,12 @@ services:
     ports:
       # Por defecto solo esta PC. Para la red local: HTTP_ESCUCHA=0.0.0.0 en .env.
       - "${HTTP_ESCUCHA:-127.0.0.1}:${HTTP_PUERTO:-8080}:8080"
+      # Sockets TCP (cliente de escritorio), con la misma regla de acceso que la web.
+      - "${HTTP_ESCUCHA:-127.0.0.1}:${SOCKET_PUERTO:-5000}:5000"
     volumes:
       - ./despliegue/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./despliegue/nginx/${NGINX_CONF:-dos-instancias}.conf:/etc/nginx/rutabus/upstreams.conf:ro
+      - ./despliegue/nginx/${NGINX_CONF:-dos-instancias}-tcp.conf:/etc/nginx/rutabus/upstreams-tcp.conf:ro
     depends_on:
       reservas-1:
         condition: service_healthy

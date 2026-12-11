@@ -17,6 +17,7 @@ import pe.edu.reservas.aplicacion.AlmacenOpiniones;
 import pe.edu.reservas.aplicacion.ServicioReservas;
 import pe.edu.reservas.aplicacion.ServicioOpiniones;
 import pe.edu.reservas.dominio.InventarioReservas;
+import pe.edu.reservas.sockets.Suscripciones;
 
 /**
  * reservas.almacen elige donde viven inventario y opiniones.
@@ -44,8 +45,11 @@ public class Configuracion {
     AlmacenOpiniones opinionesEnMemoria() { return new OpinionesEnMemoria(); }
 
     @Bean @ConditionalOnProperty(name = ALMACEN, havingValue = "memoria", matchIfMissing = true)
-    InventarioReservas inventarioEnMemoria(@Value("${reservas.retencion-segundos}") long segundos) {
-        return new InventarioEnMemoria(Clock.system(ZoneId.of("America/Lima")), Duration.ofSeconds(segundos));
+    InventarioReservas inventarioEnMemoria(@Value("${reservas.retencion-segundos}") long segundos,
+                                           Suscripciones suscripciones) {
+        // Una sola JVM: cada cambio de asiento va directo a los clientes suscritos por socket.
+        return new InventarioEnMemoria(Clock.system(ZoneId.of("America/Lima")), Duration.ofSeconds(segundos),
+            suscripciones);
     }
 
     @Bean ServicioOpiniones opiniones(AlmacenOpiniones almacen) {
