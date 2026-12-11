@@ -1,0 +1,132 @@
+# Plan de RutaBus v0.5.0: arquitectura cliente-servidor en red
+
+Este documento guarda, sin cambios, el pedido original de la versión 0.5.0. Al final, la sección
+"Progreso" registra cada etapa terminada: qué cambió, cómo se verificó y su commit.
+
+---
+
+Vamos a hacer RutaBus v0.5.0. Lee README.md, docs/DESPLIEGUE.md, docs/SUSTENTACION.md, docker-compose.yml y despliegue/nginx/ antes de empezar.
+Antes de la etapa 0, guarda este prompt completo en docs/plan-v0.5.md con una sección "Progreso" al final, y haz commit.
+
+## OBJETIVO
+El profesor pide una arquitectura cliente-servidor en red:
+- PC 1 (SERVIDOR): nuestro sistema Java expone la API REST (puerto 8080, ya existe) y SOCKETS TCP (puerto 5000, nuevo).
+- PC 2 (CLIENTE): un programa cliente que se conecta por la red a la IP del servidor.
+Puede haber varias PCs cliente a la vez.
+Demostración final: dos clientes en PCs distintas ven el mismo viaje; cuando uno aparta un asiento, el otro lo ve cambiar AL INSTANTE
+por el socket, sin recargar. Si ambos intentan tomar el mismo asiento, solo uno gana (FOR UPDATE + índice único).
+
+## REGLAS PARA TODAS LAS ETAPAS
+1. Rama feature/v0.5-cliente-servidor desde main. Un commit por etapa, con mensaje en español y mi correo privado de GitHub
+   (el que ya está configurado). NO hagas push, merge ni tags sin que yo lo confirme.
+2. No rompas lo que ya funciona: portal web, laboratorio, modo memoria (NetBeans, sin Docker), worker, healthchecks de Docker y CI.
+   Las 33 pruebas unitarias, las 40 de integración y las 4 del worker siguen en verde.
+3. Hay DOS instancias detrás de Nginx en round-robin. Todo estado compartido vive en PostgreSQL o se comunica entre instancias;
+   nunca solo en la memoria de una JVM. En modo memoria (una sola JVM) puede vivir en memoria.
+4. Reutiliza ServicioReservas: misma sección crítica, FOR UPDATE, índice único, semáforo y outbox. Ni el socket ni el cliente
+   duplican la lógica de reserva.
+5. Ninguna contraseña ni clave en el repositorio: van en .env (nunca se sube) y en .env.example solo valores de ejemplo.
+6. Código, comentarios, mensajes y documentación en español, con el estilo actual del proyecto.
+7. En CADA etapa: primero modo plan (qué archivos tocarás y por qué), luego implementa, ejecuta las pruebas, haz commit,
+   actualiza la sección "Progreso" de docs/plan-v0.5.md y DETENTE con un resumen: qué cambió, cómo lo verifico y qué comandos
+   ejecuto. No sigas hasta que yo escriba "continúa".
+
+## ETAPA 0: color del asiento propio en el mapa del portal
+Al apartar un asiento sigue en azul ("Tu selección"): en bus-reservas/src/main/resources/static/app.js (línea ~185) el botón recibe
+a la vez held, selected y mine, y el estilo de selected tapa al de held. La leyenda de index.html dice "Reservado" y el resto, "Apartado".
+- Estados: Disponible; Tu selección (sin apartar, azul); Apartado por ti (amarillo con borde o ícono propio y el tiempo restante como
+  tooltip); Apartado por otro (amarillo); Vendido (gris). Renombra "Reservado" a "Apartado" en la leyenda y el aria-label.
+- No distingas los estados solo por el color; respeta los modos claro, oscuro y alto contraste. Solo presentación, sin cambiar la API.
+
+## ETAPA 1: servidor de sockets TCP (puerto 5000)
+Diseño (explícame en el plan cualquier cambio que propongas):
+- En bus-reservas, un servidor TCP con ServerSocket en el puerto 5000 que arranca y se detiene con Spring (SmartLifecycle).
+  Debe cerrarse limpio con docker stop.
+- Concurrencia (es el corazón de esta etapa, documéntala en el código):
+  * Un ExecutorService de tamaño fijo atiende las conexiones: un hilo lector por cliente.
+  * Un Semaphore limita las conexiones simultáneas (configurable, por ejemplo 50). Si se supera, el servidor responde un error
+    y cierra la conexión.
+  * Cada cliente tiene una BlockingQueue de salida con capacidad limitada y un hilo escritor (productor-consumidor).
+    Si un cliente lento llena su cola, se le desconecta sin frenar a los demás (backpressure).
+  * setSoTimeout y un PING/PONG periódico detectan clientes muertos.
+- Protocolo de texto: una línea JSON por mensaje, en UTF-8. Comandos:
+  HOLA (versión del protocolo e instancia que atiende), VIAJES, ASIENTOS {viajeId}, RETENER {viajeId, asiento, cliente},
+  CONFIRMAR {reservaId}, CANCELAR {reservaId}, SUSCRIBIR {viajeId}, DESUSCRIBIR {viajeId}, PING y SALIR.
+  Respuestas: OK o ERROR, con los mismos códigos de negocio de ApiErrores (INVALIDO, NO_ENCONTRADO, CONFLICTO, SATURADO, BD_NO_DISPONIBLE).
+  Mensajes que envía el servidor sin que se los pidan: ASIENTO_CAMBIO {viajeId, asiento, estado}.
+  Un JSON mal formado o un comando desconocido responde ERROR FORMATO_INVALIDO y la conexión sigue abierta.
+- DISTRIBUIDO: un cliente conectado a reservas-1 debe enterarse de lo que pasa en reservas-2. Cuando un asiento cambie de estado
+  (retener, confirmar, cancelar, vencer, desde la web, el socket o la API), publica el cambio para que TODAS las instancias lo
+  reenvíen a sus suscriptores. Propón el mecanismo: un exchange fanout de RabbitMQ con una cola exclusiva por instancia, o
+  LISTEN/NOTIFY de PostgreSQL. Compara ambos en el plan. Si RabbitMQ está caído, las ventas no se detienen (como hoy con el outbox).
+- Nginx: balancea el puerto 5000 entre las dos instancias con el módulo stream (TCP). Verifica que la imagen nginx:alpine lo incluya.
+  Publica el 5000 con la misma variable HTTP_ESCUCHA que el 8080 (127.0.0.1 por defecto).
+- En modo memoria (sin Docker), el socket también funciona, con una sola JVM.
+- Pruebas: protocolo completo; JSON mal formado; límite de conexiones; cliente lento desconectado; dos clientes TCP compiten por
+  el mismo asiento (1 OK y 1 CONFLICTO); y LA PRUEBA DISTRIBUIDA (un cliente suscrito a la instancia A recibe ASIENTO_CAMBIO
+  cuando otro aparta un asiento por REST en la instancia B).
+
+## ETAPA 2: cliente de escritorio en Java (la PC 2)
+- Módulo nuevo cliente-escritorio/, fuera del docker-compose: una aplicación Java 17 con Swing (sin dependencias externas de
+  interfaz), que se empaqueta como un .jar ejecutable con java -jar.
+- Al iniciar pide la IP o nombre del servidor y los puertos (8080 y 5000 por defecto) y prueba la conexión.
+- Usa el SOCKET para operar y recibir avisos en vivo; si quieres, REST para lo que no sea tiempo real. Explica la elección en el plan.
+- Pantallas: lista de viajes; mapa de asientos que se actualiza solo con ASIENTO_CAMBIO; apartar con nombre del pasajero;
+  confirmar o liberar con cuenta regresiva; comprobante. Indicador de conexión y de la instancia que atiende.
+- Concurrencia en el cliente: un hilo lector del socket separado del hilo de Swing; las actualizaciones de pantalla van por
+  SwingUtilities.invokeLater (la interfaz nunca se congela).
+- Reconexión automática si el servidor se cae; al volver, se resuscribe a lo que estaba viendo.
+- Mensajes claros para conflicto, servicio saturado, base de datos no disponible y servidor inalcanzable.
+- Agrega el módulo a la CI y a las pruebas: protocolo del cliente contra un servidor de prueba.
+- Documenta cómo ejecutarlo en otra PC (requisito: Java 17) y deja un INICIAR-CLIENTE.bat.
+
+## ETAPA 3: acceso desde la red local
+- scripts/abrir-red-local.ps1: muestra la IPv4; avisa si el perfil de red de Windows es Público y cómo cambiarlo; crea (si no existe,
+  pidiendo permisos de administrador y explicando qué hace antes) reglas de firewall de entrada para TCP 8080 y 5000, solo en el
+  perfil Private; imprime lo que deben escribir los clientes.
+- scripts/cerrar-red-local.ps1: elimina esas reglas.
+- PostgreSQL (5432) y la consola de RabbitMQ (15672) siguen solo en 127.0.0.1.
+- DESPLIEGUE.md sección 8: pasos nuevos y una advertencia: el Wi-Fi de la universidad suele aislar a los clientes entre sí;
+  el plan B es el hotspot de un celular o un router propio.
+
+## ETAPA 4: documentación y versión
+- README.md: sección "Arquitectura cliente-servidor" con un diagrama y capturas del cliente de escritorio.
+- docs/PROTOCOLO-SOCKETS.md: todos los comandos, respuestas y ejemplos, más una prueba manual con un cliente de terminal
+  (por ejemplo, Test-NetConnection o un script PowerShell).
+- Documentación de la API REST con OpenAPI y Swagger UI (springdoc), para que cualquier cliente o tercero sepa cómo usarla.
+- docs/SUSTENTACION.md: preguntas nuevas: diferencia entre REST y sockets; por qué un hilo por conexión dentro de un pool;
+  para qué el semáforo de conexiones; qué pasa con un cliente lento; cómo se entera un cliente de la instancia A de un cambio
+  hecho en la instancia B; qué pasa si el servidor se cae con clientes conectados.
+- Diagramas PlantUML: despliegue en 2+ PCs, componentes con el servidor de sockets y el cliente, y secuencia de "dos clientes
+  compiten por un asiento y el otro recibe el aviso". Regenera los PNG/SVG con scripts/generar-diagramas.ps1.
+- Versión 0.5.0 en los pom.xml, docker-compose.yml y README. Ejecuta todas las pruebas y docker compose build.
+
+## ETAPA 5: guion de la demostración
+docs/DEMO-RED.md, con una lista de comprobación para el equipo:
+- PC 1 (servidor): HTTP_ESCUCHA=0.0.0.0, docker compose up -d --wait, scripts/abrir-red-local.ps1, anotar la IP.
+- PC 2 y PC 3 (clientes): INICIAR-CLIENTE.bat con la IP del servidor; también el portal web desde el navegador o un celular.
+- Demostración: los dos clientes ven el mismo viaje; uno aparta un asiento y el otro lo ve cambiar al instante; los dos intentan
+  el mismo asiento y solo uno gana; se apaga una instancia y los clientes se reconectan; se apaga RabbitMQ y las ventas siguen.
+- Problemas frecuentes: firewall, perfil de red Público, aislamiento del Wi-Fi, IP cambiada, Java no instalado en el cliente.
+
+## ETAPA 6 (OPCIONAL, solo si te lo pido): administrador
+Panel admin.html con inicio de sesión (Spring Security, sesiones en PostgreSQL con Spring Session JDBC porque hay dos instancias,
+administrador inicial desde ADMIN_USUARIO y ADMIN_CLAVE del .env): ventas del día, ocupación por salida, clientes conectados por
+socket en cada instancia y estado del sistema (outbox pendiente, notificaciones, RabbitMQ).
+
+Empieza guardando docs/plan-v0.5.md y luego la ETAPA 0 en modo plan.
+
+---
+
+## Progreso
+
+| Etapa | Estado | Commit | Resumen |
+|---|---|---|---|
+| Plan | Hecho | (este commit) | Rama `feature/v0.5-cliente-servidor` creada desde `main`; pedido guardado en este archivo. |
+| 0. Color del asiento propio | Pendiente | | |
+| 1. Servidor de sockets TCP | Pendiente | | |
+| 2. Cliente de escritorio | Pendiente | | |
+| 3. Acceso desde la red local | Pendiente | | |
+| 4. Documentación y versión | Pendiente | | |
+| 5. Guion de la demostración | Pendiente | | |
+| 6. Administrador (opcional) | No pedida | | |
