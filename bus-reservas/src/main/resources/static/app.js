@@ -175,18 +175,32 @@ async function selectTrip(value,scroll) {
   await refreshSeats();
   if(scroll)$('asientos').scrollIntoView({behavior:'smooth',block:'start'});
 }
+/** Segundos que le quedan a la reserva apartada de esta pestaña. */
+const secondsLeft = () => Math.max(0, Math.ceil((Date.parse(booking.venceEn) - Date.now()) / 1000));
+const clock = s => Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+const holdTooltip = () => { const s = secondsLeft(); return 'Apartado por ti · ' + (s ? 'vence en ' + clock(s) : 'comprobando…'); };
+const SEAT_LABEL = {free:'disponible',selected:'tu selección',mine:'apartado por ti',held:'apartado por otro',sold:'vendido'};
+/** Un solo estado visible por asiento (antes "selected" y "mine" tapaban al amarillo de "held"). */
+function seatState(seat) {
+  if (seat.estado === 'RETENIDO') return booking?.viajeId===trip.id&&booking.asiento===seat.numero&&booking.estado==='RETENIDA' ? 'mine' : 'held';
+  if (seat.estado === 'VENDIDO') return 'sold';
+  return selected === seat.numero ? 'selected' : 'free';
+}
 function renderSeats() {
   $('seat-grid').replaceChildren();
   if(!trip)return;
   $('seat-grid').style.gridTemplateColumns=trip.columnas===4?'44px 44px 26px 44px 44px':'44px 44px 26px 44px';
   $('seat-service').textContent=trip.empresa+' · '+trip.servicio+' · '+trip.capacidad+' asientos';
   for(const seat of seats){
-    const mine=booking?.viajeId===trip.id&&booking.asiento===seat.numero&&booking.estado==='RETENIDA';
-    const b=el('button','seat'+(seat.estado==='RETENIDO'?' held':seat.estado==='VENDIDO'?' sold':'')+(selected===seat.numero?' selected':'')+(mine?' mine':''),String(seat.numero));
+    const state=seatState(seat);
+    const b=el('button','seat '+state,String(seat.numero));
     const col=(seat.numero-1)%trip.columnas;
-    b.style.gridColumn=String(col+(col>=2?2:1));b.type='button';b.disabled=busy||seat.estado!=='DISPONIBLE';
-    b.setAttribute('aria-label','Asiento '+seat.numero+', '+({DISPONIBLE:'disponible',RETENIDO:'reservado',VENDIDO:'ocupado'}[seat.estado]));
-    b.setAttribute('aria-pressed',String(selected===seat.numero));
+    b.style.gridColumn=String(col+(col>=2?2:1));b.type='button';
+    b.setAttribute('aria-label','Asiento '+seat.numero+', '+SEAT_LABEL[state]);
+    b.setAttribute('aria-pressed',String(state==='selected'));
+    // El asiento propio no se deshabilita: así recibe el foco y muestra el tooltip con el tiempo restante.
+    if(state==='mine'){b.setAttribute('aria-disabled','true');b.title=holdTooltip();$('seat-grid').append(b);continue;}
+    b.disabled=busy||seat.estado!=='DISPONIBLE';
     b.addEventListener('click',()=>{selected=seat.numero;renderSeats();renderSummary();message('');});
     $('seat-grid').append(b);
   }
@@ -216,8 +230,9 @@ function renderSummary() {
 function countdown(){
   paintMyBooking();
   if(!booking||booking.estado!=='RETENIDA'){$('countdown').textContent='';return;}
-  const seconds=Math.max(0,Math.ceil((Date.parse(booking.venceEn)-Date.now())/1000));
-  $('countdown').textContent=seconds?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' para confirmar':'Comprobando disponibilidad…';
+  const seconds=secondsLeft();
+  $('countdown').textContent=seconds?clock(seconds)+' para confirmar':'Comprobando disponibilidad…';
+  const own=document.querySelector('.seat.mine');if(own)own.title=holdTooltip();
 }
 async function refreshSeats(){
   if(!trip||!showSeats)return;

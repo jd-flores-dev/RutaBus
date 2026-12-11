@@ -122,11 +122,29 @@ Empieza guardando docs/plan-v0.5.md y luego la ETAPA 0 en modo plan.
 
 | Etapa | Estado | Commit | Resumen |
 |---|---|---|---|
-| Plan | Hecho | (este commit) | Rama `feature/v0.5-cliente-servidor` creada desde `main`; pedido guardado en este archivo. |
-| 0. Color del asiento propio | Pendiente | | |
+| Plan | Hecho | `032f70c` | Rama `feature/v0.5-cliente-servidor` creada desde `main`; pedido guardado en este archivo. |
+| 0. Color del asiento propio | Hecho | (commit de la etapa 0) | Ver detalle abajo. |
 | 1. Servidor de sockets TCP | Pendiente | | |
 | 2. Cliente de escritorio | Pendiente | | |
 | 3. Acceso desde la red local | Pendiente | | |
 | 4. Documentación y versión | Pendiente | | |
 | 5. Guion de la demostración | Pendiente | | |
 | 6. Administrador (opcional) | No pedida | | |
+
+### Etapa 0: color del asiento propio
+
+- **Causa:** `styles.css` pintaba igual `.seat.selected` y `.seat.mine` (azul), y en `app.js` un asiento podía
+  llevar a la vez `held`, `selected` y `mine`.
+- **Cambio:** `seatState()` en `app.js` da un solo estado por asiento. Cada estado se distingue también por la forma:
+  Disponible (borde normal), Tu selección (azul con ✓), Apartado por ti (amarillo, borde azul grueso e insignia "TÚ",
+  tooltip "Apartado por ti · vence en m:ss" que se actualiza cada segundo), Apartado por otro (amarillo, borde
+  discontinuo) y Vendido (gris rayado, número tachado).
+- **Leyenda y `aria-label`:** "Reservado" → "Apartado por otro" y "Ocupado" → "Vendido"; se agregó "Apartado por ti".
+- **Accesibilidad:** el asiento propio usa `aria-disabled` en vez de `disabled`, para que reciba el foco y muestre el tooltip.
+  Los colores salen de las variables de cada tema; en alto contraste el borde del asiento propio es de 3 px.
+- **Sin cambios** en la API, en Java ni en las pruebas.
+- **Verificación:** `mvnw clean verify -Pintegracion`: 33 pruebas unitarias y 40 de integración (PostgreSQL y
+  RabbitMQ reales con Testcontainers) en verde, `BUILD SUCCESS`. Revisión visual en modo memoria
+  (`.claude/launch.json`, puerto 8090) con un asiento apartado por otro, uno vendido, uno propio y una selección,
+  en los temas claro, oscuro y alto contraste; sin errores en la consola. Las 4 pruebas del worker no se
+  ejecutaron: la etapa no lo toca.
