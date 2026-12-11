@@ -72,10 +72,12 @@ Es el modo de la versión 0.3.0: sin base de datos ni mensajería. Detalles en
 
 ```powershell
 cd bus-reservas
-.\mvnw.cmd clean verify                 # 33 pruebas, sin Docker
-.\mvnw.cmd clean verify -Pintegracion   # además 40 pruebas *IT con PostgreSQL y RabbitMQ reales (Testcontainers)
+.\mvnw.cmd clean verify                 # 47 pruebas, sin Docker
+.\mvnw.cmd clean verify -Pintegracion   # además 44 pruebas *IT con PostgreSQL y RabbitMQ reales (Testcontainers)
 cd ..\notificaciones-worker
 .\mvnw.cmd clean verify -Pintegracion   # 4 pruebas *IT del worker
+cd ..\cliente-escritorio
+.\mvnw.cmd clean verify                 # 18 pruebas del cliente de escritorio contra un servidor TCP de prueba
 ```
 
 Con el sistema levantado (`docker compose up -d --wait`):
@@ -109,6 +111,7 @@ Con el sistema levantado (`docker compose up -d --wait`):
 RutaBus/
 ├─ bus-reservas/            servicio de reservas (Spring Boot) y laboratorio; corre en 2 instancias
 ├─ notificaciones-worker/   consumidor de eventos con su propia base de datos
+├─ cliente-escritorio/      cliente Swing para otra PC: se conecta por sockets TCP (puerto 5000)
 ├─ despliegue/              configuración de Nginx, RabbitMQ y PostgreSQL
 ├─ scripts/                 pruebas de failover, RabbitMQ caído, extremo a extremo, rendimiento y diagramas
 ├─ rendimiento/             generación de gráficos y resultados medidos
@@ -124,6 +127,7 @@ RutaBus/
 - [Esquema del informe](docs/informe/ESQUEMA.md), [tabla](docs/informe/tabla-rendimiento.md) y [figuras](docs/informe/figuras/) de rendimiento
 - Módulo de reservas: [arquitectura](bus-reservas/docs/ARQUITECTURA.md), [API](bus-reservas/docs/API.md),
   [laboratorio](bus-reservas/docs/LABORATORIO.md), [verificación](bus-reservas/docs/VERIFICACION.md)
+- [Cliente de escritorio](cliente-escritorio/README.md): cómo compilarlo y ejecutarlo en otra PC (requiere Java 17)
 
 ## Límites conocidos
 

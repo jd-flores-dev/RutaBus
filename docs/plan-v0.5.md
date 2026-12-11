@@ -123,9 +123,9 @@ Empieza guardando docs/plan-v0.5.md y luego la ETAPA 0 en modo plan.
 | Etapa | Estado | Commit | Resumen |
 |---|---|---|---|
 | Plan | Hecho | `032f70c` | Rama `feature/v0.5-cliente-servidor` creada desde `main`; pedido guardado en este archivo. |
-| 0. Color del asiento propio | Hecho | (commit de la etapa 0) | Ver detalle abajo. |
-| 1. Servidor de sockets TCP | Hecho | (commit de la etapa 1) | Ver detalle abajo. |
-| 2. Cliente de escritorio | Pendiente | | |
+| 0. Color del asiento propio | Hecho | `d0ec133` | Ver detalle abajo. |
+| 1. Servidor de sockets TCP | Hecho | `d1bc7ef` | Ver detalle abajo. |
+| 2. Cliente de escritorio | Hecho | (commit de la etapa 2) | Ver detalle abajo. |
 | 3. Acceso desde la red local | Pendiente | | |
 | 4. Documentación y versión | Pendiente | | |
 | 5. Guion de la demostración | Pendiente | | |
@@ -181,3 +181,64 @@ Empieza guardando docs/plan-v0.5.md y luego la ETAPA 0 en modo plan.
   (no cambió).
 - **Nota:** con el stack de Docker Compose levantado, la suite de integración compite por la memoria de WSL y una
   prueba existente llegó a su límite de tiempo; con el stack detenido pasa siempre (mismos tiempos que antes del cambio).
+
+### Etapa 2: cliente de escritorio
+
+- **Decisión:** el cliente usa el **socket para todo** (viajes, asientos, operaciones y avisos). Por una sola
+  conexión ordenada llegan respuestas y avisos, y la barra puede mostrar qué instancia atiende. REST solo se usa
+  en "Probar conexión" (`GET /hola`), para revisar por separado los puertos 8080 y 5000 y detectar un firewall
+  que bloquea solo uno. La lógica de reserva no se duplica: el servidor atiende con el mismo `ServicioReservas`.
+- **Módulo `cliente-escritorio/`:** Maven propio, versión 0.5.0, Java 17, Swing puro. Su única dependencia es
+  Jackson, para el JSON. Fuera de `docker-compose.yml`. `maven-shade-plugin` arma un solo `.jar` de 2.4 MB que
+  corre con `java -jar`.
+  - `red/`: `ConexionServidor` (una conexión, lector, pedidos con `CompletableFuture` por `id`, `PONG`),
+    `ClienteRutaBus` (operaciones, reconexión 1-2-4-5 s, resuscripción, `CONSULTAR` de la reserva propia,
+    `RESINCRONIZAR`) y `PruebaConexion`.
+  - `modelo/`: `Viaje`, `Reserva`, `MapaAsientos` (idempotente, confinado al hilo de Swing) y `EstadoVisible`.
+  - `ui/`: `DialogoConexion`, `VentanaPrincipal`, `PanelAsientos` y `BotonAsiento` (los 5 estados del portal,
+    también por forma), `DialogoComprobante`, `Tareas` (hilo "operaciones" con `invokeLater`) y `Textos`.
+- **Concurrencia:**
+  - El hilo de Swing solo dibuja y es el único que toca el estado de la pantalla.
+  - El lector del socket nunca se bloquea.
+  - La red se espera en los hilos "operaciones" y "reconexion".
+  - **Fotos sin perder avisos:** mientras se espera la respuesta a `SUSCRIBIR` o `ASIENTOS`, los avisos de ese
+    viaje se capturan y se aplican sobre la foto. Entregar los avisos y entregar la foto se hace bajo el mismo
+    lock, así que cada aviso queda dentro de la foto o llega después de ella.
+- **Otros detalles:**
+  - Si se cierra el cliente con un asiento apartado, el id se guarda en las preferencias del usuario. Al volver
+    a abrir el cliente, la reserva se recupera una sola vez: una segunda ventana abierta en la misma PC no la toma.
+  - Cada botón de asiento solo actualiza lo que cambió: repintar los 48 asientos cada segundo tocando el cursor
+    y el nombre accesible ocupaba el hilo de Swing.
+- **Scripts:**
+  - `COMPILAR-CLIENTE.bat`: compila, corre las pruebas y deja el `.jar` en `ejecutable\`.
+  - `INICIAR-CLIENTE.bat [IP]`: comprueba que haya Java 17 o superior y busca el `.jar` en `ejecutable\` o
+    junto al `.bat`, para llevarlo a otra PC con solo dos archivos.
+  - El propio `main()` fija `jdk.net.unixdomain.tmpdir=%PUBLIC%` en Windows, así que `java -jar` también
+    funciona cuando la carpeta del usuario tiene espacios.
+- **CI:** `cliente-escritorio` entra en la matriz, y el `.jar` con `INICIAR-CLIENTE.bat` se publica como
+  artefacto `rutabus-cliente`.
+- **Documentación:** `cliente-escritorio/README.md` (requisitos, ejecución en otra PC, uso, hilos, mensajes y
+  pruebas). En el README principal: estructura, comandos de prueba (con los conteos actuales 47/44) y enlace.
+- **Pruebas:** 18 del cliente, sin pantalla, contra `ServidorFalso` (servidor TCP de prueba).
+  - **Conexión:** respuestas por `id` con avisos intercalados y con 8 hilos a la vez; `PONG`; límite de tiempo;
+    códigos de error; cierre con pendientes.
+  - **Cliente:** reconexión a otra instancia con `SUSCRIBIR` y `CONSULTAR`; aviso antes de la foto; orden de
+    los avisos; `RESINCRONIZAR`; servidor apagado; servidor saturado.
+  - **Modelo y textos:** el mapa (idempotencia y los 5 estados) y los mensajes. Estables en 5 ejecuciones
+    seguidas.
+  - `bus-reservas` y el worker no cambiaron.
+- **Verificación con Docker:**
+  - **Dos `ClienteRutaBus` contra Nginx :5000:** A (en `reservas-2`) vio el asiento apartado por B (en
+    `reservas-1`) a los 79 ms. En la carrera por el mismo asiento, A recibió `CONFLICTO` y B `OK`. Al detener
+    `reservas-2`, A se reconectó a `reservas-1` en unos 3 s con el mapa al día y siguió recibiendo avisos.
+  - **Dos ventanas reales operadas por un programa auxiliar:**
+    - B vio "Apartado por otro" a los 55-60 ms del clic de A.
+    - B no pudo elegir ese asiento.
+    - B compró otro; el comprobante se abrió 1.2 s después y A lo vio "Vendido".
+    - Cuando A liberó su asiento, B lo vio libre otra vez.
+    - Al detener la instancia de una ventana, la barra mostró "Reconectando…" y en 1 s "Conectado · te atiende"
+      la otra instancia.
+  - **"Probar conexión":** respuesta correcta en 8080 y 5000, y mensajes claros para un puerto cerrado, un nombre
+    inexistente y una IP que no contesta.
+  - Las capturas de pantalla se agregarán al README en la etapa 4.
+
