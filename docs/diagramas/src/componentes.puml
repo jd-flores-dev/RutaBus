@@ -4,45 +4,48 @@
 skinparam dpi 150
 skinparam defaultFontName "DejaVu Sans"
 skinparam componentStyle uml2
-title RutaBus v0.4.0 — Diagrama de componentes
+title RutaBus v0.5.0 — Diagrama de componentes
 
+package "cliente-escritorio (otra PC)" {
+  component "UI Swing\nVentanaPrincipal · PanelAsientos\nhilo de Swing (EDT)" as UI
+  component "ClienteRutaBus\nreconexión · resuscripción\nhilos operaciones y reconexion" as CR
+  component "ConexionServidor\nhilo lector-socket\nCompletableFuture por id" as CS
+}
 component "Navegador\n(portal y laboratorio)" as Nav
-component "Clientes de prueba\nClienteConcurrente\nPruebaRendimiento" as Cli
-interface "REST\nHTTP/JSON" as REST
-component "Nginx\n(balanceador)" as Nginx
+component "Nginx\nhttp + stream\n(round-robin)" as Nginx
 
 package "bus-reservas  (2 instancias)" {
-  component "Web\nApiController · LaboratorioController\nApiErrores · RegistroActividad" as Web
+  component "Web\nApiController · Swagger UI\nApiErrores" as Web
+  component "Sockets\nServidorSockets (Semaphore 50)\nConexionCliente (cola 256)\nProtocoloSockets" as Sock
+  component "Suscripciones\nviaje -> conexiones" as Sus
   component "Aplicación\nServicioReservas (Semaphore)\nServicioOpiniones" as App
-  component "Dominio\nInventarioReservas · Modelo\nErrorReserva" as Dom
-  component "Infraestructura\nInventarioPostgres · OpinionesPostgres\nInicializadorCatalogo · Expirador" as Inf
-  component "PublicadorOutbox" as Pub
-  component "Laboratorio\n6 demostraciones aisladas" as Lab
+  component "Infraestructura\nInventarioPostgres (pg_notify)\nExpirador · PublicadorOutbox" as Inf
+  component "EscuchaPostgres\nLISTEN rutabus_asientos" as Esc
 }
 
 package "notificaciones-worker" {
-  component "ConsumidorNotificaciones" as Cons
-  component "ServicioNotificaciones\n(efecto único)" as SN
+  component "ConsumidorNotificaciones\nServicioNotificaciones" as Cons
 }
 
-database "PostgreSQL\nbase rutabus" as DB1
-database "PostgreSQL\nbase notificaciones" as DB2
+database "PostgreSQL\nrutabus" as DB1
+database "PostgreSQL\nnotificaciones" as DB2
 queue "RabbitMQ\nrutabus.eventos" as MQ
-queue "Cola de errores\n(DLQ)" as DLQ
 
-Nav --> REST
-Cli --> REST
-REST - Nginx
-Nginx --> Web : HTTP round-robin
+UI --> CR : invokeLater ←\noperaciones →
+CR --> CS
+CS --> Nginx : sockets TCP :5000\nuna línea JSON por mensaje
+Nav --> Nginx : REST\nHTTP/JSON :8080
+Nginx --> Web : HTTP
+Nginx --> Sock : TCP
 Web --> App
-Web --> Lab
-App --> Dom
-Inf ..|> Dom : implementa\nInventarioReservas
-Inf --> DB1 : JDBC\nSELECT … FOR UPDATE
-Pub --> DB1 : JDBC\noutbox, SKIP LOCKED
-Pub --> MQ : AMQP\nconfirmación del broker
-MQ --> Cons : AMQP\nReservaConfirmada
-Cons --> SN
-SN --> DB2 : JDBC
-MQ ..> DLQ : mensaje inválido\no reintentos agotados
+Sock --> App : mismos comandos\nque REST
+Sock --> Sus : SUSCRIBIR
+App --> Inf
+Inf --> DB1 : FOR UPDATE\npg_notify al confirmar
+DB1 --> Esc : NOTIFY\n(todas las instancias)
+Esc --> Sus : CambioAsiento
+Sus --> Sock : ASIENTO_CAMBIO\na cada suscrito
+Inf --> MQ : outbox
+MQ --> Cons
+Cons --> DB2
 @enduml

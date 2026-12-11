@@ -1,4 +1,4 @@
-# Arquitectura v0.4.0 (módulo bus-reservas)
+# Arquitectura v0.5.0 (módulo bus-reservas)
 
 Los diagramas UML del sistema completo están en `../../docs/diagramas/`:
 componentes, despliegue, secuencia de reserva y evento, clases del dominio y estados.
@@ -9,6 +9,10 @@ componentes, despliegue, secuencia de reserva y evento, clases del dominio y est
 flowchart TD
     W["Navegador: portal y laboratorio"] -->|"HTTP / JSON"| N["Nginx (Compose)"]
     C["Clientes Java independientes"] -->|"HTTP / JSON"| N
+    D["Cliente de escritorio (otra PC)"] -->|"TCP :5000, línea JSON"| N
+    N --> S["ServidorSockets (2 instancias)"]
+    S --> R
+    S --> SU["Suscripciones"]
     N --> A["Controladores web (2 instancias)"]
     A --> R["ServicioReservas"]
     A --> O["ServicioOpiniones"]
@@ -20,6 +24,9 @@ flowchart TD
     PO["PublicadorOutbox"] --> DB
     PO -->|"AMQP"| MQ["RabbitMQ"]
     L --> X["Experimentos con recursos propios"]
+    DB -->|"NOTIFY rutabus_asientos"| EP["EscuchaPostgres"]
+    EP --> SU
+    SU -->|"ASIENTO_CAMBIO"| S
 ~~~
 
 El mismo código corre en dos modos. En **memoria** es un monolito por capas en una JVM,
@@ -38,8 +45,10 @@ inventario, las opiniones y el outbox en PostgreSQL. Los puertos `InventarioRese
 | Infraestructura (memoria) | InventarioEnMemoria, OpinionesEnMemoria, CatalogoViajes, Configuracion | RAM, locks, datos de muestra, beans y vencimiento |
 | Infraestructura (postgres) | InventarioPostgres, OpinionesPostgres, InicializadorCatalogo, ConfigPostgres | Transacciones, FOR UPDATE, carga única del catálogo |
 | Mensajería | PublicadorOutbox, ConfigRabbit | Outbox → RabbitMQ con confirmación del broker |
+| Avisos entre instancias | EscuchaPostgres | `LISTEN rutabus_asientos`; reconexión y `RESINCRONIZAR` si se corta |
+| Sockets | ServidorSockets, ConexionCliente, ProtocoloSockets, MensajesSockets, Suscripciones, ConfigSockets | Puerto 5000: semáforo de cupos, lector y escritor por conexión, avisos en vivo |
 | Esquema | db/migration/V1-V3 (Flyway) | Inventario, opiniones y outbox |
-| Web | ApiController, ApiErrores, RegistroActividad, LaboratorioController | HTTP, validación de formato, estados y registro |
+| Web | ApiController, ApiErrores, RegistroActividad, LaboratorioController, ConfigOpenApi | HTTP, validación de formato, estados y registro |
 | Laboratorio | ServicioLaboratorio y Laboratorio* | Orquestación y seis escenarios aislados |
 | Interfaz | static/index.html, app.js, styles.css | Experiencia del viajero |
 | Interfaz académica | static/laboratorio.html, laboratorio.js, laboratorio.css | Ejecutar, visualizar y exportar demostraciones |
@@ -123,5 +132,29 @@ Los comentarios se insertan mediante textContent.
   RabbitMQ y del worker, sin duplicados ni eventos perdidos.
 
 Una sola copia de PostgreSQL, RabbitMQ y Nginx: el sistema no tolera la caída de la base.
-REST y AMQP son las comunicaciones implementadas; gRPC, Saga, Event Sourcing, modelo actor
-y discovery quedan fuera del alcance.
+REST, AMQP, sockets TCP y `LISTEN/NOTIFY` son las comunicaciones implementadas; gRPC, Saga,
+Event Sourcing, modelo actor y discovery quedan fuera del alcance.
+
+## Cliente-servidor en v0.5.0
+
+- **Servidor de sockets** (`ServidorSockets`, puerto 5000). Un hilo aceptador entrega cada conexión, si hay
+  cupo en un `Semaphore` (50), a un hilo lector y a un hilo escritor, cada uno de un pool fijo. Sin cupo,
+  responde `ERROR SATURADO` y cierra.
+- **Cola de salida por conexión** (256 mensajes): el escritor la consume. Un cliente lento la llena y se le
+  desconecta sin frenar a los demás.
+- **Conexiones muertas:** se detectan con `PING` cada 15 s y un límite de 45 s sin recibir nada.
+- **Protocolo** (`ProtocoloSockets`): una línea JSON por mensaje. Cada comando llama a `ServicioReservas`,
+  igual que `ApiController`, y los errores usan los mismos códigos que la API. Detalle en
+  [docs/PROTOCOLO-SOCKETS.md](../../docs/PROTOCOLO-SOCKETS.md).
+- **Avisos en vivo.** Cada cambio de asiento produce un `CambioAsiento`:
+  - **modo memoria:** lo emite `InventarioEnMemoria` dentro del lock del asiento;
+  - **modo postgres:** `InventarioPostgres` ejecuta `pg_notify` dentro de la transacción y PostgreSQL lo
+    entrega a todas las instancias solo al confirmarse; `EscuchaPostgres` lo recibe.
+
+  En los dos modos, `Suscripciones` (mapa concurrente viaje → conexiones) lo encola a cada suscrito.
+- **Apagado ordenado:** `SmartLifecycle` deja de aceptar conexiones y despide a cada cliente con `ADIOS`. El
+  cliente de escritorio se reconecta y Nginx (módulo `stream`) lo lleva a la otra instancia.
+- **OpenAPI:** springdoc describe la API REST en `/v3/api-docs` y la muestra en `/swagger-ui.html`.
+
+Ver los diagramas [componentes](../../docs/diagramas/componentes.png), [despliegue](../../docs/diagramas/despliegue.png)
+y [asiento en vivo](../../docs/diagramas/secuencia-asiento-en-vivo.png).

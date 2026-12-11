@@ -9,7 +9,7 @@ desde cero (`bus-reservas/docs/VERIFICACION.md`) y la corrida oficial de rendimi
 
 - Título: *RutaBus: sistema distribuido de reservas de pasajes con control de concurrencia*.
 - Curso, docente, periodo, integrantes y fecha.
-- Versión del software: 0.4.0. Repositorio: `<enlace de GitHub>`. Video: `<enlace>`.
+- Versión del software: 0.5.0. Repositorio: `<enlace de GitHub>`. Video: `<enlace>`.
 
 ## Resumen
 

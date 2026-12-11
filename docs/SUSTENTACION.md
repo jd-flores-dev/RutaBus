@@ -1,4 +1,4 @@
-# Sustentación de RutaBus 0.4.0
+# Sustentación de RutaBus 0.5.0
 
 Este documento sirve para dos cosas: grabar el **video de demostración** (entre 5 y 7 minutos)
 y preparar la **exposición**. También tiene las demostraciones de fallos y las preguntas probables.
@@ -45,6 +45,10 @@ Si la exposición no admite video, sigue el mismo orden del guion, con estas dem
 3. `docker compose stop reservas-1` y recargar el portal: sigue funcionando. `docker compose start reservas-1`.
 4. `docker compose stop rabbitmq`, confirmar una compra en el portal, mostrar el evento pendiente,
    `docker compose start rabbitmq` y ver la notificación en el log del worker.
+5. Dos clientes de escritorio (`INICIAR-CLIENTE.bat`, idealmente en otras PCs) en el mismo viaje: uno aparta
+   un asiento y el otro lo ve cambiar al instante. Luego `docker compose stop` de la instancia que atiende a
+   uno de ellos: pasa a "Reconectando…" y vuelve conectado a la otra. Sin otras PCs basta con
+   `.\scripts\probar-sockets.ps1 -Escuchar LIM-ICA-01` en una terminal y una compra en el portal.
 
 **Plan B:** si algo falla en vivo, muestra la evidencia guardada en
 `bus-reservas/evidencias/` (failover, concurrencia, laboratorio) y `rendimiento/resultados/`.
@@ -59,6 +63,7 @@ Si la exposición no admite video, sigue el mismo orden del guion, con estas dem
 | Worker caído | `docker compose stop notificaciones-worker`, vender, `docker compose start notificaciones-worker` | Los mensajes esperan en la cola y se procesan al volver |
 | Evento repetido | En la base `rutabus`: `UPDATE evento_outbox SET publicado_en = NULL WHERE id = '<id>'` | En `notificaciones`: `entregas = 2`, una sola notificación |
 | Base de datos caída | `docker compose stop postgres` | La API responde 503 `BD_NO_DISPONIBLE` (no 500); se recupera sola al volver |
+| Cae la instancia de un cliente de escritorio | `docker compose stop reservas-1` (o `reservas-2`) | El cliente recibe `ADIOS`, muestra "Reconectando…" y en 1 a 3 s vuelve por la otra instancia con el mapa al día |
 
 ## 4. Preguntas probables
 
@@ -110,3 +115,75 @@ tuvo que rechazar 73 inserciones.
 Una solicitud POST que ya llegó a la instancia no se puede reenviar automáticamente porque no es
 idempotente. Nginx solo reintenta cuando la conexión falla antes de enviarla. El cliente debe
 consultar antes de reintentar; la retención incierta vence sola a los 120 s.
+
+### Cliente-servidor y sockets (v0.5.0)
+
+**¿Por qué sockets TCP si ya hay una API REST?**
+REST es pedido-respuesta: el servidor solo habla cuando el cliente pregunta. Para ver al instante que
+otro cliente apartó un asiento, con REST habría que consultar cada segundo, con miles de pedidos
+inútiles y aun así con retraso. Con una conexión TCP abierta, el servidor **empuja** el aviso
+`ASIENTO_CAMBIO` apenas ocurre (medido: 55–120 ms en la misma PC). Los dos conviven: REST para el
+portal, la integración y Swagger; sockets para el cliente de escritorio. Las dos vías llaman al
+mismo `ServicioReservas`, así que la exclusividad del asiento no depende de la vía.
+
+**¿Por qué un hilo por conexión, y por qué dentro de un pool?**
+- **Un hilo por conexión** permite leer con llamadas bloqueantes, una línea tras otra. El código de
+  cada cliente queda tan simple como un bucle, sin selectores ni máquinas de estado.
+- **El pool tiene tamaño fijo** porque crear un hilo por cada conexión sin límite agotaría la
+  memoria si llegaran muchos clientes.
+- **Cada cliente usa dos hilos:** un lector, que atiende los comandos, y un escritor, que vacía su
+  cola de salida.
+- **Ninguna tarea queda esperando turno:** los dos pools tienen exactamente el tamaño del cupo de
+  conexiones (50).
+
+Con miles de clientes convendría NIO o los hilos virtuales de Java 21; para una red local, 50 por
+instancia sobra.
+
+**¿Para qué sirve el semáforo de conexiones?**
+Pone un techo a los clientes simultáneos por instancia: 50 permisos.
+- **Hay cupo:** el hilo aceptador hace `tryAcquire()` sin esperar y la conexión se atiende.
+- **No hay cupo:** responde `ERROR SATURADO` y cierra al instante. El cliente sabe qué pasó y no
+  se queda colgado.
+- **El permiso se devuelve** al cerrarse la conexión, por cualquier motivo.
+
+Es el mismo patrón del semáforo de pagos, aplicado a la admisión. Lo prueba
+`elSemaforoLimitaLasConexionesYDevuelveElCupoAlCerrar`.
+
+**¿Qué pasa con un cliente lento, que no lee lo que se le envía?**
+Cada conexión tiene una cola de salida con capacidad para 256 mensajes. Funciona como
+productor-consumidor:
+- **Producen** el lector (las respuestas) y la escucha de PostgreSQL (los avisos).
+- **Consume** el hilo escritor de esa conexión.
+
+Si el cliente no lee, el buffer TCP se llena, el escritor se bloquea y la cola crece. Al llenarse,
+el servidor **desconecta a ese cliente**. Nunca bloquea al que reparte los avisos, así que los
+demás clientes no se enteran de su lentitud y la memoria no crece sin límite. Lo prueba
+`unClienteLentoSeDesconectaSinFrenarALosDemas`.
+
+Un cliente que desaparece sin cerrar (cable desconectado) se detecta con el `PING` cada 15 s y el
+límite de 45 s de silencio.
+
+**Si un cliente está en la instancia A y el cambio ocurre en B, ¿cómo se entera?**
+Por PostgreSQL, con `LISTEN/NOTIFY`, sin memoria compartida entre JVM:
+1. La transacción que cambia el asiento en B ejecuta `pg_notify('rutabus_asientos', …)`.
+2. PostgreSQL entrega la notificación a todas las conexiones que hicieron `LISTEN`, y **solo si la
+   transacción se confirma**. Un rollback no avisa nada falso.
+3. `EscuchaPostgres` de A la recibe y se la pasa a `Suscripciones`.
+4. `Suscripciones` encola el aviso a cada cliente suscrito a ese viaje.
+
+Si la escucha pierde la conexión con la base, se reconecta y envía `RESINCRONIZAR` para que los
+clientes relean el mapa: un aviso perdido no deja un mapa desactualizado. Lo prueban
+`loQueSeHacePorRestEnBLlegaAlClienteSuscritoEnA` y `siSeCortaLaEscuchaSeReconectaYPideResincronizar`.
+
+**¿Qué pasa si el servidor cae con clientes conectados?**
+- **Apagado ordenado** (`docker compose stop`): la instancia despide a cada cliente con `ADIOS`. El
+  cliente muestra "Reconectando…", reintenta tras 1, 2, 4 y luego cada 5 s, y Nginx lo lleva a la otra
+  instancia. Al volver, el cliente se suscribe de nuevo al viaje que miraba y consulta su reserva.
+  Medido: de 1 a 3 s.
+- **Muerte brusca:** el sistema operativo cierra el socket y el cliente lo detecta al instante. Si
+  la red se corta en silencio, lo detecta a lo más en 45 s.
+- **La reserva no se pierde,** porque vive en PostgreSQL y no en la memoria de la instancia.
+- **Si cae a mitad de un `CONFIRMAR`,** el cliente no reintenta a ciegas: al reconectarse pregunta
+  con `CONSULTAR` cómo quedó.
+- **Si cae la PC servidor entera,** los clientes siguen en "Reconectando…" hasta que vuelva. Una
+  retención no confirmada vence sola a los 120 s.

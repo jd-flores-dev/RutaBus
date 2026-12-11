@@ -3,35 +3,41 @@
 !theme plain
 skinparam dpi 150
 skinparam defaultFontName "DejaVu Sans"
-title RutaBus v0.4.0 — Diagrama de despliegue (Docker Compose)
+title RutaBus v0.5.0 — Despliegue cliente-servidor en la red local
 
-node "PC de pruebas\nWindows · 8 hilos · 8 GB RAM" as pc {
-  artifact "Navegador y clientes Java" as cli
+node "PC cliente 1\nWindows · Java 17" as pc1 {
+  artifact "rutabus-cliente-0.5.0.jar\n(cliente de escritorio Swing)" as esc
+}
+node "PC cliente 2 o celular" as pc2 {
+  artifact "Navegador\n(portal web)" as nav
+}
 
-  node "Docker Desktop — VM WSL2 (4 GB)\nred interna rutabus_default" as vm {
-    node "nginx\n<<contenedor>>\nnginx:alpine · 64 MB · 0.5 CPU" as ng
-    node "reservas-1\n<<contenedor>>\nrutabus/reservas:0.4.0\nJRE 17 · 512 MB · 1 CPU" as r1
-    node "reservas-2\n<<contenedor>>\nrutabus/reservas:0.4.0\nJRE 17 · 512 MB · 1 CPU" as r2
-    node "postgres\n<<contenedor>>\npostgres:16 · 512 MB · 1 CPU" as pg {
-      database "rutabus" as dbr
+cloud "Red local\nWi-Fi privada, hotspot o router propio\nfirewall: entrada TCP 8080 y 5000 solo en perfil Privado" as red
+
+node "PC servidor\nWindows · Docker Desktop" as srv {
+  node "VM WSL2 (4 GB) — red interna rutabus_default" as vm {
+    node "nginx\n<<contenedor>>\nnginx:alpine · 64 MB\n:8080 http · :5000 stream" as ng
+    node "reservas-1\n<<contenedor>>\nrutabus/reservas:0.5.0\nJRE 17 · 512 MB\nHTTP :8080 · sockets :5000" as r1
+    node "reservas-2\n<<contenedor>>\nrutabus/reservas:0.5.0\nJRE 17 · 512 MB\nHTTP :8080 · sockets :5000" as r2
+    node "postgres\n<<contenedor>>\npostgres:16 · 512 MB\nsolo 127.0.0.1:5432" as pg {
+      database "rutabus\n(canal LISTEN/NOTIFY\nrutabus_asientos)" as dbr
       database "notificaciones" as dbn
     }
-    node "rabbitmq\n<<contenedor>>\nrabbitmq:3-management\n400 MB · 0.5 CPU" as mq
-    node "notificaciones-worker\n<<contenedor>>\nrutabus/notificaciones-worker:0.4.0\nJRE 17 · 384 MB · 0.5 CPU" as w
-    storage "volumen\ndatos-postgres" as vpg
-    storage "volumen\ndatos-rabbitmq" as vmq
+    node "rabbitmq\n<<contenedor>>\nrabbitmq:3-management\nconsola solo 127.0.0.1:15672" as mq
+    node "notificaciones-worker\n<<contenedor>>\nrutabus/notificaciones-worker:0.5.0" as w
   }
 }
 
-cli --> ng : HTTP 127.0.0.1:8080
-ng --> r1 : HTTP :8080
-ng --> r2 : HTTP :8080
-r1 --> dbr : JDBC :5432
-r2 --> dbr : JDBC :5432
-r1 --> mq : AMQP :5672
-r2 --> mq : AMQP :5672
-mq --> w : AMQP :5672
-w --> dbn : JDBC :5432
-pg .. vpg
-mq .. vmq
+esc --> red : TCP :5000\nuna línea JSON por mensaje
+esc ..> red : HTTP :8080\n(solo "Probar conexión")
+nav --> red : HTTP :8080
+red --> ng : IP del servidor\n(HTTP_ESCUCHA=0.0.0.0)
+ng --> r1 : HTTP y TCP\nround-robin
+ng --> r2 : HTTP y TCP\nround-robin
+r1 --> dbr : JDBC · FOR UPDATE\nLISTEN
+r2 --> dbr : JDBC · FOR UPDATE\nLISTEN
+r1 --> mq : AMQP (outbox)
+r2 --> mq : AMQP (outbox)
+mq --> w : AMQP
+w --> dbn : JDBC
 @enduml

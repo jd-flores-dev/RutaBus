@@ -1,5 +1,5 @@
-# RutaBus v0.4.0: PostgreSQL + dos instancias de reservas detras de Nginx + RabbitMQ
-# + worker de notificaciones.
+# RutaBus v0.5.0: PostgreSQL + dos instancias de reservas detras de Nginx (HTTP 8080 y sockets
+# TCP 5000) + RabbitMQ + worker de notificaciones.
 #
 #   copy .env.example .env      (y cambia las claves)
 #   docker compose build
@@ -12,7 +12,7 @@ name: rutabus
 # Configuracion comun de las dos instancias de reservas.
 x-reservas: &reservas
   build: ./bus-reservas
-  image: rutabus/reservas:0.4.0
+  image: rutabus/reservas:0.5.0
   environment: &reservas-entorno
     SPRING_PROFILES_ACTIVE: postgres
     DB_HOST: postgres
@@ -107,7 +107,7 @@ services:
 
   notificaciones-worker:
     build: ./notificaciones-worker
-    image: rutabus/notificaciones-worker:0.4.0
+    image: rutabus/notificaciones-worker:0.5.0
     environment:
       DB_HOST: postgres
       DB_NAME: notificaciones

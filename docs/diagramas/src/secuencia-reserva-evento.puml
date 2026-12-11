@@ -3,7 +3,7 @@
 skinparam dpi 150
 skinparam defaultFontName "DejaVu Sans"
 skinparam sequenceMessageAlign left
-title RutaBus v0.4.0 — Retener, confirmar y notificar (outbox → RabbitMQ → worker)
+title RutaBus v0.5.0 — Retener, confirmar y notificar (outbox → RabbitMQ → worker)
 autonumber
 
 actor Cliente

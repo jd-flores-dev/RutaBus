@@ -1,7 +1,11 @@
-# API v0.4.0
+# API v0.5.0
 
 Base local: `http://127.0.0.1:8080` (Nginx con Docker Compose, o la instancia única con INICIAR.bat). Cuerpos y respuestas en JSON, salvo recursos
 estáticos de la web. Fechas de vencimiento en UTC (ISO 8601).
+
+**Swagger UI:** `http://127.0.0.1:8080/swagger-ui.html` lista cada operación con sus respuestas y permite probarla desde el
+navegador. La descripción OpenAPI 3 en JSON está en `/v3/api-docs`. Los avisos en vivo no son REST: viajan por sockets TCP en
+el puerto 5000, con el protocolo de [docs/PROTOCOLO-SOCKETS.md](../../docs/PROTOCOLO-SOCKETS.md).
 
 | Método | Ruta | Uso | Respuesta normal |
 |---|---|---|---|
@@ -15,6 +19,7 @@ estáticos de la web. Fechas de vencimiento en UTC (ISO 8601).
 | DELETE | `/api/reservas/{id}` | Cancelar una retención | 200 |
 | GET | `/api/metricas` | Contadores del proceso | 200 |
 | GET | `/api/actividad` | Últimas operaciones mutantes y pruebas de conectividad | 200 |
+| GET | `/v3/api-docs` y `/swagger-ui.html` | Descripción OpenAPI y Swagger UI | 200 |
 
 ## Retener
 

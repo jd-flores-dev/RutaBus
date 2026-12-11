@@ -16,7 +16,8 @@ public final class DialogoConexion extends JDialog {
     private final JTextField servidor = new JTextField(18);
     private final JTextField puertoWeb = new JTextField(6);
     private final JTextField puertoSockets = new JTextField(6);
-    private final JTextArea resultado = new JTextArea(4, 40);
+    // 6 filas: caben las dos lineas de la prueba (web y sockets) y el veredicto sin desplazarse.
+    private final JTextArea resultado = new JTextArea(6, 46);
     private final JButton probar = new JButton("Probar conexión");
     private final JButton conectar = new JButton("Conectar");
     private Datos elegido;

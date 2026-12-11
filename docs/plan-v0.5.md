@@ -126,8 +126,8 @@ Empieza guardando docs/plan-v0.5.md y luego la ETAPA 0 en modo plan.
 | 0. Color del asiento propio | Hecho | `d0ec133` | Ver detalle abajo. |
 | 1. Servidor de sockets TCP | Hecho | `d1bc7ef` | Ver detalle abajo. |
 | 2. Cliente de escritorio | Hecho | `cf4a417` | Ver detalle abajo. |
-| 3. Acceso desde la red local | Hecho | (commit de la etapa 3) | Ver detalle abajo. |
-| 4. Documentación y versión | Pendiente | | |
+| 3. Acceso desde la red local | Hecho | `0bf5f3c` | Ver detalle abajo. |
+| 4. Documentación y versión | Hecho | (commit de la etapa 4) | Ver detalle abajo. |
 | 5. Guion de la demostración | Pendiente | | |
 | 6. Administrador (opcional) | No pedida | | |
 
@@ -297,3 +297,84 @@ Empieza guardando docs/plan-v0.5.md y luego la ETAPA 0 en modo plan.
   - Al recrear Nginx, RabbitMQ también se recreó y el worker quedó `unhealthy` unos 40 s antes de recuperarse
     solo. Los hashes de configuración coinciden, y no tiene relación con esta etapa.
 
+### Etapa 4: documentación, OpenAPI y versión 0.5.0
+
+- **Versión 0.5.0** en:
+  - los `pom.xml` de `bus-reservas` y `notificaciones-worker`, y `VERSION` de sus aplicaciones;
+  - la prueba que la comprueba y `tools/ClienteLaboratorio.java`;
+  - el `.jar` de `COMPILAR.bat`, `INICIAR.bat` e `iniciar.sh`;
+  - `docker-compose.yml` (imágenes `rutabus/reservas:0.5.0` y `rutabus/notificaciones-worker:0.5.0`);
+  - los títulos de los documentos y los diagramas.
+
+  Los registros históricos (evidencias, VERIFICACION v0.4.0, rendimiento) no se tocaron.
+- **OpenAPI y Swagger UI:**
+  - **Dependencia:** springdoc `2.10.1`, la línea construida sobre Spring Boot 3.5.16, la misma versión del
+    proyecto.
+  - **`ConfigOpenApi`:** título, versión, descripción en español, códigos de error y enlace al protocolo de
+    sockets.
+  - **`@Tag`/`@Operation`/`@ApiResponse`** en los controladores, con secciones en español: Reservas, Viajes,
+    Empresas y opiniones, Servidor, Laboratorio de concurrencia.
+  - **Rutas:** `/swagger-ui.html` y `/v3/api-docs`, también a través de Nginx. `/actuator` sigue en 404 hacia
+    afuera.
+  - **Prueba nueva:** `laDescripcionOpenApiYSwaggerUiEstanDisponibles`.
+- **`docs/PROTOCOLO-SOCKETS.md`:**
+  - formato y los 12 comandos con sus campos;
+  - los 4 mensajes que el servidor envía sin que se los pidan, y cómo un aviso pasa de una instancia a otra;
+  - los 8 códigos de error y los límites (50 conexiones, 8192 bytes por línea, cola de 256, PING cada 15 s,
+    45 s de silencio);
+  - una prueba manual con dos terminales.
+
+  Los ejemplos son respuestas reales del servidor 0.5.0.
+- **`scripts/probar-sockets.ps1`:** cliente TCP mínimo, en ASCII con CRLF.
+  - **Uso:** pedidos sueltos, `-Escuchar <viaje>` para ver los avisos en vivo, `-Interactivo` y `-Servidor`
+    para otra PC.
+  - **Salida:** colores por tipo de mensaje; contesta solo el PING.
+- **Diagramas** (PlantUML, PNG y SVG regenerados con `generar-diagramas.ps1`):
+  - **despliegue:** PC servidor con Docker, 2 PCs cliente, la red local y los puertos abiertos.
+  - **componentes:** cliente de escritorio, sockets, `Suscripciones` y `EscuchaPostgres`.
+  - **nuevo `secuencia-asiento-en-vivo`:** dos clientes compiten por el asiento 7 en instancias distintas;
+    `FOR UPDATE`, un `CONFLICTO` y los avisos `NOTIFY` → `ASIENTO_CAMBIO`.
+  - **demás títulos:** pasan a v0.5.0.
+- **Capturas** (`docs/capturas/cliente-*.jpg`): dos ventanas reales del cliente contra el stack 0.5.0.
+  - **Cómo se tomaron:** con un arnés que las opera como un usuario, sin computer use.
+  - **Contenido:** las dos ventanas lado a lado, la venta en vivo con el comprobante, el diálogo de conexión y
+    la reconexión.
+  - **Mejora al capturar:** el cuadro de resultados del diálogo de conexión pasó de 4 a 6 filas, porque la
+    línea de la web quedaba oculta.
+- **README:**
+  - **Sección nueva "Arquitectura cliente-servidor":** diagrama, explicación, capturas y pasos para otra PC.
+  - **Otros cambios:**
+    - fila nueva en "Qué demuestra";
+    - Swagger y sockets en la tabla de direcciones;
+    - 48 pruebas;
+    - límite nuevo: sin TLS.
+- **`docs/SUSTENTACION.md`:** seis preguntas nuevas con números medidos:
+  - REST frente a sockets;
+  - hilo por conexión en un pool;
+  - semáforo de conexiones;
+  - cliente lento;
+  - aviso de A a B;
+  - caída del servidor con clientes conectados.
+
+  Se agregaron también una demostración en vivo y una fila en la tabla de fallos.
+- **Documentos del módulo:**
+  - `ARQUITECTURA.md`: sección "Cliente-servidor en v0.5.0", diagrama mermaid y tabla de capas;
+  - `API.md`: Swagger;
+  - `bus-reservas/README.md`: qué agrega la 0.5.0 y el límite de sockets corregido;
+  - `VERIFICACION.md`: entrada v0.5.0.
+- **Verificación:**
+  - **Pruebas, con el stack detenido:**
+    - `bus-reservas` `clean verify -Pintegracion`: 48 unitarias y 44 *IT;
+    - worker `-Pintegracion`: 4;
+    - cliente `clean verify`: 18.
+
+    Todo `BUILD SUCCESS`.
+  - **`COMPILAR.bat`:** 48 pruebas y dejó `ejecutable\bus-reservas-0.5.0.jar`. Con ese jar en modo memoria,
+    `/hola` dice 0.5.0, Swagger responde 200 y `HOLA` por sockets funciona.
+  - **`docker compose build` y `up -d --wait`:**
+    - todo `healthy`;
+    - `/hola` alterna `reservas-1`/`reservas-2` con 0.5.0;
+    - Swagger UI revisado en el navegador.
+  - **Aviso entre instancias:** `probar-sockets.ps1 -Escuchar` en una instancia recibió el `ASIENTO_CAMBIO`
+    de un `RETENER` hecho en la otra.
+  - **Arnés de ventanas:** B vio el asiento de A 85–119 ms después del clic. La reconexión tardó ~1 s.

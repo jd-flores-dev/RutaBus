@@ -1,4 +1,4 @@
-# Manual de despliegue — RutaBus 0.4.0
+# Manual de despliegue — RutaBus 0.5.0
 
 Este manual levanta el sistema completo en una PC con Docker:
 

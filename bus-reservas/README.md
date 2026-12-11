@@ -1,4 +1,4 @@
-# RutaBus · servicio de reservas (bus-reservas) v0.4.0
+# RutaBus · servicio de reservas (bus-reservas) v0.5.0
 
 Servicio Spring Boot de reservas de pasajes y laboratorio de Programación Concurrente
 y Distribuida. Es una de las piezas del sistema distribuido; la guía del sistema
@@ -22,7 +22,7 @@ En modo memoria la aplicación no necesita base de datos ni RabbitMQ: el perfil
 Necesitas JDK 17 o superior (`java -version`). Desde esta carpeta:
 
 ~~~powershell
-.\COMPILAR.bat      # pruebas y JAR en ejecutable\bus-reservas-0.4.0.jar
+.\COMPILAR.bat      # pruebas y JAR en ejecutable\bus-reservas-0.5.0.jar
 .\INICIAR.bat       # deja la consola abierta
 ~~~
 
@@ -221,6 +221,16 @@ java "-Djdk.net.unixdomain.tmpdir=$env:PUBLIC" tools\ClienteConcurrente.java
 
 En Linux, macOS y Docker no hace falta.
 
+## Qué agrega la versión 0.5.0 (cliente-servidor en red)
+
+- Servidor de sockets TCP en el puerto 5000 (`pe.edu.reservas.sockets`). Por él se opera igual que por
+  REST y se reciben avisos en vivo (`ASIENTO_CAMBIO`) de los viajes suscritos. Protocolo:
+  [docs/PROTOCOLO-SOCKETS.md](../docs/PROTOCOLO-SOCKETS.md).
+- `EscuchaPostgres`: con `LISTEN/NOTIFY`, un cambio hecho en una instancia llega a los clientes de la otra.
+- Swagger UI en `/swagger-ui.html` y descripción OpenAPI en `/v3/api-docs`.
+- En modo memoria, `--server.address=0.0.0.0` expone también los sockets a la red local.
+- Cliente Swing para otra PC: [cliente-escritorio](../cliente-escritorio/README.md).
+
 ## Qué agrega la versión 0.4.0 (modo postgres)
 
 - `InventarioPostgres`: el lock por asiento es `SELECT … FOR UPDATE`; un índice único
@@ -239,12 +249,14 @@ Pruebas: `.\mvnw.cmd clean verify` (33, sin Docker) y `.\mvnw.cmd clean verify -
 No hay autenticación ni autorización por cuenta: conocer el UUID de una reserva
 permite operar sobre ella. No hay pagos reales. En modo memoria, reiniciar borra
 reservas y opiniones, y los locks de una JVM no coordinan a otra instancia; para eso
-existe el modo postgres. No están implementados modelo actor, livelock, gRPC, sockets
-TCP/UDP manuales, Saga, Event Sourcing ni Service Discovery.
+existe el modo postgres. Los sockets TCP van en texto plano (sin TLS), pensados para una
+red local de confianza. No están implementados modelo actor, livelock, gRPC, sockets UDP,
+Saga, Event Sourcing ni Service Discovery.
 
 ## Documentación
 
 - Estudio y sustentación del laboratorio: docs/LABORATORIO.md.
 - Componentes, capas y reglas: docs/ARQUITECTURA.md.
-- Rutas y cuerpos JSON: docs/API.md.
+- Rutas y cuerpos JSON: docs/API.md (y Swagger UI con el servidor levantado).
+- Protocolo de sockets del puerto 5000: ../docs/PROTOCOLO-SOCKETS.md.
 - Resultados ejecutados: docs/VERIFICACION.md y evidencias/.

@@ -1,0 +1,54 @@
+@startuml secuencia-asiento-en-vivo
+!theme plain
+skinparam dpi 150
+skinparam defaultFontName "DejaVu Sans"
+skinparam sequenceMessageAlign left
+title RutaBus v0.5.0 — Dos clientes compiten por el mismo asiento y el otro recibe el aviso
+autonumber
+
+actor "Cliente A\n(PC 2)" as A
+actor "Cliente B\n(PC 3)" as B
+participant "Nginx\n:5000 stream" as N
+participant "reservas-1\nsockets · ServicioReservas" as R1
+participant "reservas-2\nsockets · ServicioReservas" as R2
+database "PostgreSQL\nrutabus" as DB
+
+== Cada cliente abre UNA conexión y mira el mismo viaje ==
+A -> N : conectar
+N -> R1 : round-robin
+B -> N : conectar
+N -> R2 : round-robin
+A -> R1 : {"comando":"SUSCRIBIR","viajeId":"LIM-ICA-01"}
+R1 --> A : OK + asientos (primero suscribe, después lee)
+B -> R2 : {"comando":"SUSCRIBIR","viajeId":"LIM-ICA-01"}
+R2 --> B : OK + asientos
+
+== Los dos piden el asiento 7 a la vez ==
+par
+  A -> R1 : RETENER asiento 7
+  R1 -> DB : BEGIN · SELECT … FOR UPDATE (asiento 7)
+else
+  B -> R2 : RETENER asiento 7
+  R2 -> DB : BEGIN · SELECT … FOR UPDATE (asiento 7)
+  note right of DB : B espera el lock de la fila
+end
+R1 -> DB : INSERT reserva RETENIDA\nSELECT pg_notify('rutabus_asientos', …)\nCOMMIT
+DB --> R2 : lock liberado: el asiento ya está RETENIDO
+R2 -> DB : ROLLBACK
+R1 --> A : OK · reserva RETENIDA (venceEn)
+R2 --> B : ERROR · CONFLICTO
+
+== El aviso sale solo si la transacción se confirmó ==
+DB -> R1 : NOTIFY (EscuchaPostgres)
+DB -> R2 : NOTIFY (EscuchaPostgres)
+R1 -> A : ASIENTO_CAMBIO 7 RETENIDO
+R2 -> B : ASIENTO_CAMBIO 7 RETENIDO
+note over B : el mapa de B cambia sin recargar\n(lector-socket → SwingUtilities.invokeLater)
+
+== A confirma; B lo ve vendido ==
+A -> R1 : CONFIRMAR (semáforo de pagos, outbox)
+R1 -> DB : UPDATE … VENDIDO · pg_notify · COMMIT
+R1 --> A : OK · CONFIRMADA
+DB -> R2 : NOTIFY
+R2 -> B : ASIENTO_CAMBIO 7 VENDIDO
+@enduml
