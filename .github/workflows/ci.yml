@@ -28,6 +28,17 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+      # mvnw descarga Maven y, si la red falla un instante, termina con error sin ejecutar nada.
+      # Se reintenta solo esta descarga; las pruebas no, para no ocultar fallos reales.
+      - name: Preparar Maven (con reintentos)
+        run: |
+          for intento in 1 2 3 4; do
+            if ./mvnw -B --version; then exit 0; fi
+            echo "::warning::No se pudo preparar Maven (intento $intento de 4)"
+            if [ "$intento" -lt 4 ]; then sleep $((intento * 10)); fi
+          done
+          echo "::error::No se pudo descargar Maven despues de 4 intentos"
+          exit 1
       - name: Pruebas unitarias e *IT
         if: matrix.proyecto != 'cliente-escritorio'
         run: ./mvnw -B clean verify -Pintegracion
