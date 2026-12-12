@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>pe.edu.proyecto</groupId>
+  <artifactId>rutabus-cliente</artifactId>
+  <version>0.5.0</version>
+  <name>RutaBus - cliente de escritorio</name>
+  <description>Cliente Swing que se conecta por sockets TCP al servidor de reservas (PC 2 de la arquitectura cliente-servidor).</description>
+
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- Clase principal del .jar ejecutable (java -jar). -->
+    <clase.principal>pe.edu.rutabus.cliente.AplicacionCliente</clase.principal>
+  </properties>
+
+  <dependencies>
+    <!-- Solo para leer y escribir JSON (protocolo de una linea por mensaje). La interfaz es Swing puro. -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>2.21.4</version>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.12.2</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <finalName>rutabus-cliente-${project.version}</finalName>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.14.1</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.6</version>
+        <configuration>
+          <!-- Las pruebas no abren ventanas: tambien corren en la CI, sin pantalla. -->
+          <systemPropertyVariables><java.awt.headless>true</java.awt.headless></systemPropertyVariables>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <configuration>
+          <archive><manifest><mainClass>${clase.principal}</mainClass></manifest></archive>
+        </configuration>
+      </plugin>
+      <!-- Un solo .jar con Jackson adentro: en la PC cliente basta "java -jar". -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals><goal>shade</goal></goals>
+            <configuration>
+              <createDependencyReducedPom>false</createDependencyReducedPom>
+              <filters>
+                <filter>
+                  <artifact>*:*</artifact>
+                  <excludes>
+                    <exclude>META-INF/*.SF</exclude>
+                    <exclude>META-INF/*.DSA</exclude>
+                    <exclude>META-INF/*.RSA</exclude>
+                    <exclude>module-info.class</exclude>
+                    <exclude>META-INF/versions/*/module-info.class</exclude>
+                  </excludes>
+                </filter>
+              </filters>
+              <transformers>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                  <mainClass>${clase.principal}</mainClass>
+                  <manifestEntries><Multi-Release>true</Multi-Release></manifestEntries>
+                </transformer>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+              </transformers>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <!--
+      En Windows, java.nio crea un socket Unix interno en %TEMP%. Si la ruta del perfil tiene
+      espacios, falla con "Unable to establish loopback connection" (HttpClient lo usa).
+      Igual que en bus-reservas: se usa %PUBLIC%. En Linux no se activa.
+    -->
+    <profile>
+      <id>windows-socket-temporal</id>
+      <activation>
+        <os><family>windows</family></os>
+        <property><name>env.PUBLIC</name></property>
+      </activation>
+      <properties>
+        <argLine>-Djdk.net.unixdomain.tmpdir=${env.PUBLIC}</argLine>
+      </properties>
+    </profile>
+  </profiles>
+</project>

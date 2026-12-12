@@ -1,5 +1,19 @@
 # Verificación
 
+## v0.5.0 — cliente-servidor en red (11 de diciembre de 2026)
+
+Mismo entorno que la v0.4.0: Docker Engine 29.9.3, Oracle JDK 24.0.1 en el host (compila con release 17).
+Rama `feature/v0.5-cliente-servidor`, un commit por etapa. El detalle de cada etapa está en
+[docs/plan-v0.5.md](../../docs/plan-v0.5.md), sección "Progreso".
+
+| Etapa | Qué se verificó | Resultado |
+|---|---|---|
+| 0 | Color del asiento propio en el portal | 33 + 40 pruebas; revisión visual en los 3 temas |
+| 1 | Servidor de sockets TCP y avisos entre instancias (`LISTEN/NOTIFY`) | 47 unitarias + 44 *IT; aviso de B a A en ~80 ms |
+| 2 | Cliente de escritorio Swing | 18 pruebas; carrera por un asiento: 1 gana, el otro `CONFLICTO`; reconexión a la otra instancia en ~1–3 s |
+| 3 | Acceso desde la red local | Diagnóstico, reglas de firewall con UAC real (creadas y quitadas), cliente por la IP de la red |
+| 4 | Documentación, OpenAPI y versión 0.5.0 | 48 unitarias + 44 *IT, 4 del worker y 18 del cliente; `docker compose build`; Swagger por Nginx; aviso en vivo con `probar-sockets.ps1` |
+
 ## v0.4.0 — sistema distribuido (27 de noviembre de 2026)
 
 Entorno: PC de pruebas (Windows, 8 hilos, 8 GB RAM), Docker Desktop (Engine 29.9.3, VM WSL2 de

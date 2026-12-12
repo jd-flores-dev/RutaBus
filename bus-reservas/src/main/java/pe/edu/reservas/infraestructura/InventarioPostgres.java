@@ -1,6 +1,7 @@
 package pe.edu.reservas.infraestructura;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.*;
 import java.util.function.Function;
@@ -28,10 +29,18 @@ import static pe.edu.reservas.dominio.ErrorReserva.Tipo.*;
  *   base, ya en microsegundos: la reserva creada y la consultada son iguales.
  * - Un rechazo se decide dentro de la transaccion y se lanza despues del commit, para no deshacer
  *   un vencimiento que si debe quedar guardado.
+ * - Avisos en vivo (v0.5.0): cada cambio de estado de un asiento ejecuta pg_notify en LA MISMA
+ *   transaccion. PostgreSQL entrega el aviso solo si hay commit, en el orden de los commits, a
+ *   todas las instancias que hacen LISTEN (EscuchaPostgres). Una transaccion deshecha no avisa nada.
  */
 public final class InventarioPostgres implements InventarioReservas {
     private static final String COLUMNAS = "id, viaje_id, asiento, cliente, estado, creada_en, vence_en";
     private static final int LOTE_VENCIMIENTO = 500;
+    /** Canal de LISTEN/NOTIFY de los cambios de asiento. */
+    public static final String CANAL_AVISOS = "rutabus_asientos";
+    /** Carga del aviso: JSON armado por PostgreSQL. Los %s son expresiones SQL. */
+    private static final String AVISO =
+        "json_build_object('viajeId', %s, 'asiento', %s, 'estado', %s, 'venceEn', %s)::text";
 
     private static final RowMapper<Reserva> RESERVA = (rs, fila) -> new Reserva(
         rs.getObject("id", UUID.class), rs.getString("viaje_id"), rs.getInt("asiento"),
@@ -91,12 +100,22 @@ public final class InventarioPostgres implements InventarioReservas {
             rs -> null, viajeId, numero);
     }
 
+    /**
+     * Aviso del cambio, dentro de la transaccion en curso: sale solo si hay commit.
+     * Con el asiento bloqueado, los avisos de un mismo asiento siguen el orden de sus cambios.
+     */
+    private void avisar(String viajeId, int numero, EstadoAsiento estado, Instant venceEn) {
+        jdbc.query("SELECT pg_notify(?, " + AVISO.formatted("?::text", "?::int", "?::text", "?::text") + ")",
+            rs -> null, CANAL_AVISOS, viajeId, numero, estado.name(), venceEn == null ? null : venceEn.toString());
+    }
+
     /** Solo se invoca con el asiento bloqueado. Vence su retencion si ya paso la hora. */
     private void expirarSiCorresponde(String viajeId, int numero) {
-        jdbc.update("""
+        int vencidas = jdbc.update("""
             UPDATE reserva SET estado = 'EXPIRADA', actualizada_en = clock_timestamp()
             WHERE viaje_id = ? AND asiento = ? AND estado = 'RETENIDA' AND vence_en <= clock_timestamp()""",
             viajeId, numero);
+        if (vencidas > 0) avisar(viajeId, numero, EstadoAsiento.DISPONIBLE, null);
     }
 
     private Fila leer(UUID id) {
@@ -149,12 +168,14 @@ public final class InventarioPostgres implements InventarioReservas {
                 if (activas != null && activas > 0) {
                     return Resultado.rechazar("Otro comprador ya retuvo o compro ese asiento.");
                 }
-                return Resultado.ok(jdbc.queryForObject("""
+                Reserva nueva = jdbc.queryForObject("""
                     WITH reloj AS (SELECT clock_timestamp() AS ahora)
                     INSERT INTO reserva (id, viaje_id, asiento, cliente, estado, creada_en, vence_en, actualizada_en)
                     SELECT ?, ?, ?, ?, 'RETENIDA', ahora, ahora + make_interval(secs => ?), ahora FROM reloj
                     RETURNING """ + " " + COLUMNAS,
-                    RESERVA, UUID.randomUUID(), viajeId, numero, nombre, retencionSegundos));
+                    RESERVA, UUID.randomUUID(), viajeId, numero, nombre, retencionSegundos);
+                avisar(viajeId, numero, EstadoAsiento.RETENIDO, nueva.venceEn());
+                return Resultado.ok(nueva);
             }).entregar();
         } catch (DuplicateKeyException e) {
             // Segunda defensa: el indice unico parcial rechazo una segunda reserva activa.
@@ -178,6 +199,7 @@ public final class InventarioPostgres implements InventarioReservas {
             if (actual.estado() == EstadoReserva.CONFIRMADA) return Resultado.ok(actual);
             if (actual.estado() != EstadoReserva.RETENIDA) return Resultado.rechazar("La retencion ya no esta vigente.");
             Reserva confirmada = actualizar(id, EstadoReserva.CONFIRMADA);
+            avisar(confirmada.viajeId(), confirmada.asiento(), EstadoAsiento.VENDIDO, null);
             // Outbox: el evento se guarda en ESTA misma transaccion. O se guardan venta y evento,
             // o ninguno de los dos. El envio a RabbitMQ ocurre despues (PublicadorOutbox).
             registrarEventoConfirmada(id);
@@ -214,7 +236,9 @@ public final class InventarioPostgres implements InventarioReservas {
             if (actual.estado() != EstadoReserva.RETENIDA) {
                 return Resultado.rechazar("Solo se puede cancelar una retencion vigente.");
             }
-            return Resultado.ok(actualizar(id, EstadoReserva.CANCELADA));
+            Reserva cancelada = actualizar(id, EstadoReserva.CANCELADA);
+            avisar(cancelada.viajeId(), cancelada.asiento(), EstadoAsiento.DISPONIBLE, null);
+            return Resultado.ok(cancelada);
         });
     }
 
@@ -239,19 +263,29 @@ public final class InventarioPostgres implements InventarioReservas {
      * Vence por lotes solo las retenciones vencidas (indice parcial), sin recorrer los asientos.
      * SKIP LOCKED: si otra instancia o una operacion ya tiene una fila, se salta; asi dos
      * expiradores nunca se esperan entre si ni forman un deadlock.
+     * La misma sentencia avisa cada asiento liberado (un pg_notify por fila de RETURNING): cada
+     * vencimiento lo avisa una sola instancia, la que lo marco.
      */
     @Override public void expirar() {
         int vencidas;
         int vueltas = 0;
         do {
-            vencidas = jdbc.update("""
-                UPDATE reserva SET estado = 'EXPIRADA', actualizada_en = clock_timestamp()
-                WHERE estado = 'RETENIDA' AND id IN (
-                    SELECT id FROM reserva
-                    WHERE estado = 'RETENIDA' AND vence_en <= clock_timestamp()
-                    ORDER BY vence_en
-                    LIMIT ?
-                    FOR UPDATE SKIP LOCKED)""", LOTE_VENCIMIENTO);
+            vencidas = jdbc.query("""
+                WITH vencidas AS (
+                    UPDATE reserva SET estado = 'EXPIRADA', actualizada_en = clock_timestamp()
+                    WHERE estado = 'RETENIDA' AND id IN (
+                        SELECT id FROM reserva
+                        WHERE estado = 'RETENIDA' AND vence_en <= clock_timestamp()
+                        ORDER BY vence_en
+                        LIMIT ?
+                        FOR UPDATE SKIP LOCKED)
+                    RETURNING viaje_id, asiento)
+                SELECT pg_notify(?, """ + AVISO.formatted("viaje_id", "asiento", "'DISPONIBLE'", "NULL::text") + """
+                ) FROM vencidas""", rs -> {
+                    int filas = 0;
+                    while (rs.next()) filas++;
+                    return filas;
+                }, LOTE_VENCIMIENTO, CANAL_AVISOS);
         } while (vencidas == LOTE_VENCIMIENTO && ++vueltas < 20);
     }
 }

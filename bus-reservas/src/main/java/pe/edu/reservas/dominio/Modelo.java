@@ -31,6 +31,12 @@ public final class Modelo {
 
     public record VistaAsiento(int numero, EstadoAsiento estado, Instant venceEn) {}
 
+    /**
+     * Un asiento cambio de estado (retener, confirmar, cancelar o vencer). Se avisa en vivo a los
+     * clientes suscritos al viaje; no lleva el nombre del pasajero ni el id de la reserva.
+     */
+    public record CambioAsiento(String viajeId, int asiento, EstadoAsiento estado, Instant venceEn) {}
+
     public record Reserva(UUID id, String viajeId, int asiento, String cliente,
                           EstadoReserva estado, Instant creadaEn, Instant venceEn) {
         public Reserva conEstado(EstadoReserva nuevoEstado) {

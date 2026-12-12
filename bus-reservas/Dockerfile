@@ -23,6 +23,7 @@ USER rutabus
 # La JVM respeta el limite de memoria del contenedor (mem_limit en docker-compose.yml).
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError" \
     APP_BIND=0.0.0.0
-EXPOSE 8080
+# 8080: web y API REST; 5000: sockets TCP (Nginx los reparte entre las instancias).
+EXPOSE 8080 5000
 # Forma exec: java es el PID 1 y recibe SIGTERM para el apagado ordenado.
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

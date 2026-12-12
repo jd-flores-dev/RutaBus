@@ -1,5 +1,5 @@
-# RutaBus v0.4.0: PostgreSQL + dos instancias de reservas detras de Nginx + RabbitMQ
-# + worker de notificaciones.
+# RutaBus v0.5.0: PostgreSQL + dos instancias de reservas detras de Nginx (HTTP 8080 y sockets
+# TCP 5000) + RabbitMQ + worker de notificaciones.
 #
 #   copy .env.example .env      (y cambia las claves)
 #   docker compose build
@@ -12,7 +12,7 @@ name: rutabus
 # Configuracion comun de las dos instancias de reservas.
 x-reservas: &reservas
   build: ./bus-reservas
-  image: rutabus/reservas:0.4.0
+  image: rutabus/reservas:0.5.0
   environment: &reservas-entorno
     SPRING_PROFILES_ACTIVE: postgres
     DB_HOST: postgres
@@ -107,7 +107,7 @@ services:
 
   notificaciones-worker:
     build: ./notificaciones-worker
-    image: rutabus/notificaciones-worker:0.4.0
+    image: rutabus/notificaciones-worker:0.5.0
     environment:
       DB_HOST: postgres
       DB_NAME: notificaciones
@@ -137,9 +137,12 @@ services:
     ports:
       # Por defecto solo esta PC. Para la red local: HTTP_ESCUCHA=0.0.0.0 en .env.
       - "${HTTP_ESCUCHA:-127.0.0.1}:${HTTP_PUERTO:-8080}:8080"
+      # Sockets TCP (cliente de escritorio), con la misma regla de acceso que la web.
+      - "${HTTP_ESCUCHA:-127.0.0.1}:${SOCKET_PUERTO:-5000}:5000"
     volumes:
       - ./despliegue/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./despliegue/nginx/${NGINX_CONF:-dos-instancias}.conf:/etc/nginx/rutabus/upstreams.conf:ro
+      - ./despliegue/nginx/${NGINX_CONF:-dos-instancias}-tcp.conf:/etc/nginx/rutabus/upstreams-tcp.conf:ro
     depends_on:
       reservas-1:
         condition: service_healthy

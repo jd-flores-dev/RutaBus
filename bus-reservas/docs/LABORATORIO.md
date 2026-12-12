@@ -1,4 +1,4 @@
-# Guía de lectura y sustentación del laboratorio — v0.4.0
+# Guía de lectura y sustentación del laboratorio — v0.5.0
 
 ## Qué presentar primero
 
@@ -168,7 +168,7 @@ Este ejemplo no demuestra entrega única ante reinicios o fallos de red.
 
 ## Orden recomendado de demostración en clase
 
-1. Arrancar v0.4.0 (Docker Compose o INICIAR.bat) y comprobar /hola.
+1. Arrancar v0.5.0 (Docker Compose o INICIAR.bat) y comprobar /hola.
 2. Mostrar el portal y explicar el recurso compartido: viaje + asiento.
 3. Ejecutar las seis tarjetas, leyendo resultado, métricas y eventos.
 4. Abrir el archivo y método que indica cada resultado.

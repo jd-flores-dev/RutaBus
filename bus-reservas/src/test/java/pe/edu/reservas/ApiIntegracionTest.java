@@ -37,6 +37,20 @@ class ApiIntegracionTest {
         assertTrue(json.readTree(hola.body()).has("hilo"));
     }
 
+    @Test void laDescripcionOpenApiYSwaggerUiEstanDisponibles() throws Exception {
+        var documento = enviar("GET", "/v3/api-docs", null);
+        assertEquals(200, documento.statusCode());
+        JsonNode api = json.readTree(documento.body());
+        assertEquals("RutaBus · API REST de reservas", api.at("/info/title").asText());
+        assertEquals(ReservasApplication.VERSION, api.at("/info/version").asText());
+        assertTrue(api.at("/paths").has("/api/reservas"));
+        assertTrue(api.at("/paths").has("/api/viajes/{viajeId}/asientos"));
+        assertTrue(api.at("/paths/~1api~1reservas/post/responses").has("409"), "documenta el conflicto");
+        var interfaz = enviar("GET", "/swagger-ui/index.html", null);
+        assertEquals(200, interfaz.statusCode());
+        assertTrue(interfaz.body().contains("Swagger UI"));
+    }
+
     @Test void cienSolicitudesHttpSoloCreanUnaReserva() throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(16);
         CountDownLatch inicio = new CountDownLatch(1);
@@ -112,7 +126,7 @@ class ApiIntegracionTest {
 
     @Test void lasSeisDemostracionesSeEjecutanPorHttpConEvidencia() throws Exception {
         var estado = json.readTree(enviar("GET", "/api/laboratorio", null).body());
-        assertEquals("0.4.0", estado.get("version").asText());
+        assertEquals("0.5.0", estado.get("version").asText());
         assertEquals(6, estado.get("escenarios").size());
         Set<String> ids = new HashSet<>();
         for (String caso : List.of("reservas", "deadlock", "pool", "semaforo", "embarque", "cola")) {

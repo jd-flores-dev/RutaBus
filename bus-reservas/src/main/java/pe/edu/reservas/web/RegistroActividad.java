@@ -1,5 +1,7 @@
 package pe.edu.reservas.web;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import java.io.IOException;
@@ -51,9 +53,11 @@ public class RegistroActividad extends OncePerRequestFilter {
     }
 
     @RestController
+    @Tag(name = "Servidor")
     static class ActividadController {
         private final RegistroActividad registro;
         ActividadController(RegistroActividad registro) { this.registro = registro; }
+        @Operation(summary = "Últimas operaciones que cambian datos y pruebas de conectividad de esta instancia")
         @GetMapping("/api/actividad") public List<Evento> actividad() { return registro.ultimos(); }
     }
 }
