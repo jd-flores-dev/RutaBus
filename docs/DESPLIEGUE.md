@@ -136,7 +136,7 @@ y **5000** (sockets TCP). PostgreSQL (5432) y la consola de RabbitMQ (15672) sig
 > equipos entre sí** (aislamiento de clientes, *AP isolation*): cada PC llega a Internet, pero no a las otras
 > PCs. Si todo está bien configurado y aun así no conectan, la causa es la red. **Plan B:** el hotspot de un
 > celular (todas las PCs conectadas a él) o un router propio, sin cable a la red de la universidad. Pruébalo
-> antes de la sustentación.
+> antes de grabar el video. El guion de la demostración en red está en [DEMO-RED.md](DEMO-RED.md).
 
 ### 8.1 En la PC servidor
 

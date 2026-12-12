@@ -127,8 +127,8 @@ Empieza guardando docs/plan-v0.5.md y luego la ETAPA 0 en modo plan.
 | 1. Servidor de sockets TCP | Hecho | `d1bc7ef` | Ver detalle abajo. |
 | 2. Cliente de escritorio | Hecho | `cf4a417` | Ver detalle abajo. |
 | 3. Acceso desde la red local | Hecho | `0bf5f3c` | Ver detalle abajo. |
-| 4. Documentación y versión | Hecho | (commit de la etapa 4) | Ver detalle abajo. |
-| 5. Guion de la demostración | Pendiente | | |
+| 4. Documentación y versión | Hecho | `237f798` | Ver detalle abajo. |
+| 5. Guion de la demostración | Hecho | (commit de la etapa 5) | Ver detalle abajo. |
 | 6. Administrador (opcional) | No pedida | | |
 
 ### Etapa 0: color del asiento propio
@@ -378,3 +378,28 @@ Empieza guardando docs/plan-v0.5.md y luego la ETAPA 0 en modo plan.
   - **Aviso entre instancias:** `probar-sockets.ps1 -Escuchar` en una instancia recibió el `ASIENTO_CAMBIO`
     de un `RETENER` hecho en la otra.
   - **Arnés de ventanas:** B vio el asiento de A 85–119 ms después del clic. La reconexión tardó ~1 s.
+
+### Etapa 5: guion de la demostración, adaptado a un video
+
+- **Cambio pedido al aprobar el plan:** no hay exposición en vivo. La entrega es un video grabado (YouTube), con los
+  tres integrantes en cámara, más el informe.
+- **`docs/DEMO-RED.md`:**
+  - 10 escenas (6 min 25 s) con duración, quién habla, acciones y qué se debe ver;
+  - cómo grabar las dos PCs a la vez (OBS en cada una y un celular con ambas pantallas), sincronizar y unir;
+  - asientos para cada toma, qué mostrar en primer plano y qué repetir;
+  - casillas de preparación y cierre, plan B, problemas frecuentes y registro del ensayo.
+- **`docs/SUSTENTACION.md`:** el guion anterior del video (6 min 30 s, sin la parte en red y con el dato viejo de 77
+  pruebas) se reemplazó por un enlace, para no tener dos guiones. Quedan las demostraciones de respaldo, las
+  de fallos y las preguntas.
+- **Enlaces** en `README.md` y `docs/DESPLIEGUE.md`.
+- **Corrección de la etapa 4:** en `PROTOCOLO-SOCKETS.md`, el motivo del `ADIOS` no era el texto real del servidor.
+- **Sin cambios de código.** `COMPILAR-CLIENTE.bat` se ejecutó para actualizar `ejecutable\`: 18 pruebas en verde.
+  No se repitieron las suites del servidor ni del worker.
+- **Ensayo en esta PC** con dos ventanas reales del cliente, en un proyecto de Docker aparte (`rutabus-ensayo`), ya
+  eliminado. No se tocaron los datos, el `.env` ni el firewall:
+  - aviso en vivo en 318 ms (85–119 ms en la etapa 4);
+  - dos clics en el mismo instante: uno ganó y el otro recibió el mensaje de conflicto;
+  - `PRUEBA_CONCURRENCIA`: 1 ganador y 99 conflictos en dos corridas, 50 y 50 por instancia;
+  - instancia detenida: `ADIOS` en la terminal, "Reconectando…" durante 1,1 s y la reserva confirmada después;
+  - RabbitMQ apagado: venta confirmada con 1 evento pendiente; la notificación salió 57 s después de encenderlo.
+- **Pendiente del equipo:** ensayar con las PCs y la red reales. No se probó la conexión desde otra PC ni un celular.

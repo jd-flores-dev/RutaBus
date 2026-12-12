@@ -1,44 +1,19 @@
 # Sustentación de RutaBus 0.5.0
 
-Este documento sirve para dos cosas: grabar el **video de demostración** (entre 5 y 7 minutos)
-y preparar la **exposición**. También tiene las demostraciones de fallos y las preguntas probables.
+La entrega es un **video grabado** (YouTube), en el que los tres integrantes explican en cámara, más el
+**informe**. No hay exposición en vivo.
 
-## 1. Guion del video (6 min 30 s)
+Este documento reúne las demostraciones de respaldo, las de fallos y las preguntas probables. Sirve para
+preparar lo que dirá cada uno en el video y para el informe.
 
-Duración objetivo: **6:30**, con 30 s de margen hacia cada lado. Las pruebas largas
-(failover, RabbitMQ caído) se graban aparte y se recortan a lo esencial: el video muestra el
-comando, el momento de la caída y el resultado final, sin las esperas.
+## 1. Guion del video
 
-| Tiempo | Duración | Criterio de la rúbrica | En pantalla | Qué decir (idea, no lectura literal) |
-|---|---|---|---|---|
-| 0:00 – 0:25 | 25 s | — | README del repositorio (título, diagrama) | "RutaBus vende pasajes de bus. El reto: muchos compradores compiten por el mismo asiento desde dos servidores, y nunca se puede vender dos veces. Además, cada venta debe generar una notificación aunque algún componente falle." |
-| 0:25 – 1:10 | 45 s | Arquitectura con UML (15 %) | `docs/diagramas/componentes.png`, luego `despliegue.png` | Nginx reparte entre dos instancias de reservas; PostgreSQL es la única fuente de verdad; RabbitMQ lleva los eventos a un worker independiente con su propia base. Despliegue: 6 contenedores con límites de memoria y CPU. |
-| 1:10 – 1:40 | 30 s | Concurrencia (25 %) | Laboratorio: tarjeta "Doble reserva" y luego "Deadlock" | Dentro de una JVM: la variante sin lock vende dos veces; con `ReentrantLock`, una. Deadlock real detectado con `ThreadMXBean` y corregido con orden común de locks. |
-| 1:40 – 2:20 | 40 s | Concurrencia (25 %) | `InventarioPostgres.retener` (FOR UPDATE) y el índice único en `V1__inventario.sql` | Entre JVM distintas, el lock lo guarda la base: `SELECT … FOR UPDATE` sobre la fila del asiento. El índice único parcial es la segunda defensa (experimento: sin el lock, el índice rechazó 73 inserciones y no hubo duplicados). |
-| 2:20 – 2:50 | 30 s | Concurrencia + Distribución | Terminal: `PRUEBA_CONCURRENCIA.bat` | 100 solicitudes al mismo asiento por Nginx: **1 respuesta 201, 99 respuestas 409**, atendidas 50 por `reservas-1` y 50 por `reservas-2`. |
-| 2:50 – 3:30 | 40 s | Comunicación y distribución (20 %) | `/hola` repetido; luego `prueba-failover.ps1 -Modo kill` (recortado) | Se mata `reservas-1` en plena carga: el servicio sigue con `reservas-2`; solo fallan las solicitudes que estaban en curso (13 de 10,892, en unos 150 ms) y **no hay asientos duplicados**. Con `docker stop`, 0 fallas. |
-| 3:30 – 4:10 | 40 s | Comunicación y distribución (20 %) | `prueba-rabbit-caido.ps1` (recortado) y el diagrama de secuencia | Patrón outbox: la venta y su evento en la misma transacción. Con RabbitMQ apagado se vendieron 20 pasajes; los eventos esperaron y salieron solos al volver. |
-| 4:10 – 4:35 | 25 s | Comunicación y distribución (20 %) | `docker compose logs notificaciones-worker` y la consulta `entregas=2, notificaciones=1` | Entrega "al menos una vez": un evento puede llegar repetido. El worker registra cada `evento_id` con clave primaria y notifica una sola vez. Un mensaje inválido va a la cola de errores. |
-| 4:35 – 5:25 | 50 s | Estrés y rendimiento (15 %) | `fig3-throughput.png`, `fig5-confirmaciones.png` y la tabla de CPU | 1, 10, 50 y 100 usuarios, 3 repeticiones, 1 contra 2 instancias. Con pagos, dos instancias confirman el doble (7.2 → 14.8 por segundo). Sin contención, solo 1.2×, porque el cuello de botella pasa a PostgreSQL (hasta 97 % de su CPU). Cero errores y cero duplicados en 42 corridas. |
-| 5:25 – 6:05 | 40 s | Repositorio + manual (15 %) | GitHub: README → `docs/DESPLIEGUE.md`; terminal: `docker compose up -d --wait` (todo `healthy`) | Cualquiera clona el repositorio, copia `.env` y levanta todo con un comando. El manual cubre requisitos, verificación y solución de problemas. 77 pruebas automáticas con PostgreSQL y RabbitMQ reales. |
-| 6:05 – 6:30 | 25 s | Informe (10 %) y cierre | README: "Límites conocidos" | Límites honestos: una sola copia de PostgreSQL y RabbitMQ, sin autenticación, pagos simulados. Siguiente paso: réplica de la base. El detalle está en el informe. |
+Está en [DEMO-RED.md](DEMO-RED.md): escenas con su duración, quién habla y qué se ve, cómo grabar las dos PCs a
+la vez, qué tomas repetir, plan B y problemas frecuentes.
 
-### Antes de grabar
+## 2. Demostraciones de respaldo
 
-1. Plan de energía **Equilibrado** o **Alto rendimiento**, PC conectada a la corriente,
-   notificaciones de Windows desactivadas (Asistente de concentración).
-2. Sistema limpio: `docker compose down -v`, `docker compose up -d --wait`.
-3. Terminal con fuente de 16 pt o más; navegador al 125 % de zoom.
-4. Pestañas abiertas en orden: README en GitHub, diagramas, laboratorio, código en el IDE,
-   figuras de rendimiento.
-5. Graba aparte, una vez cada uno, `prueba-failover.ps1 -Modo kill` y `prueba-rabbit-caido.ps1`;
-   en la edición deja solo el comando, la caída y el `RESULTADO`.
-6. Resolución 1920×1080; audio con micrófono cercano; sin música de fondo.
-
-## 2. Guía para la exposición en vivo
-
-Si la exposición no admite video, sigue el mismo orden del guion, con estas demostraciones en vivo
-(las más rápidas y seguras):
+Las más rápidas y seguras, por si hace falta una toma suelta o una prueba para el informe:
 
 1. `docker compose ps` (todo `healthy`) y `/hola` alternando.
 2. `PRUEBA_CONCURRENCIA.bat` (unos 3 s).
@@ -50,7 +25,7 @@ Si la exposición no admite video, sigue el mismo orden del guion, con estas dem
    uno de ellos: pasa a "Reconectando…" y vuelve conectado a la otra. Sin otras PCs basta con
    `.\scripts\probar-sockets.ps1 -Escuchar LIM-ICA-01` en una terminal y una compra en el portal.
 
-**Plan B:** si algo falla en vivo, muestra la evidencia guardada en
+**Si alguna no sale,** usa la evidencia guardada en
 `bus-reservas/evidencias/` (failover, concurrencia, laboratorio) y `rendimiento/resultados/`.
 
 ## 3. Demostraciones de fallos (referencia rápida)

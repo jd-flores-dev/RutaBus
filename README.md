@@ -180,7 +180,8 @@ RutaBus/
 ## Documentación
 
 - [Manual de despliegue](docs/DESPLIEGUE.md)
-- [Guion de la sustentación y del video](docs/SUSTENTACION.md)
+- [Guion de grabación del video](docs/DEMO-RED.md): escenas, cómo grabar dos PCs a la vez, plan B y problemas frecuentes
+- [Demostraciones de respaldo y preguntas probables](docs/SUSTENTACION.md)
 - [Diagramas UML](docs/diagramas/): componentes, despliegue en red local, secuencias (reserva con evento; asiento en vivo entre dos clientes), clases y estados (fuentes PlantUML en `src/`)
 - [Protocolo de sockets TCP](docs/PROTOCOLO-SOCKETS.md) y API REST en Swagger UI (`/swagger-ui.html` con el servidor levantado)
 - [Esquema del informe](docs/informe/ESQUEMA.md), [tabla](docs/informe/tabla-rendimiento.md) y [figuras](docs/informe/figuras/) de rendimiento

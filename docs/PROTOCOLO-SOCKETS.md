@@ -60,7 +60,7 @@ porque cada aviso trae el estado completo del asiento. Una conexión puede mirar
 | `{"tipo":"ASIENTO_CAMBIO","viajeId":"LIM-ICA-01","asiento":7,"estado":"RETENIDO","venceEn":"2026-12-11T22:26:14.066330Z"}` | Un asiento de un viaje suscrito cambia de estado: `RETENIDO` (con `venceEn`), `VENDIDO` o `DISPONIBLE` (al liberarse o vencer). **No lleva el nombre del pasajero ni el id de la reserva** |
 | `{"tipo":"RESINCRONIZAR","viajeId":"LIM-ICA-01"}` | La instancia perdió por un momento la conexión con PostgreSQL y pudo haberse perdido algún aviso. El cliente vuelve a pedir `ASIENTOS` |
 | `{"tipo":"PING"}` | Cada 15 s. El cliente contesta `{"comando":"PONG"}` |
-| `{"tipo":"ADIOS","motivo":"servidor detenido"}` | Justo antes de cerrar: por `SALIR` (`"hasta luego"`), por el apagado ordenado de la instancia o por una línea demasiado larga |
+| `{"tipo":"ADIOS","motivo":"el servidor se esta apagando; vuelve a conectarte"}` | Justo antes de cerrar: por el apagado ordenado de la instancia (el del ejemplo), por `SALIR` (`"hasta luego"`) o por una línea demasiado larga (`"linea demasiado larga"`) |
 
 **Cómo llega un cambio de una instancia a otra.** La transacción que cambia el asiento ejecuta `pg_notify` en
 el canal `rutabus_asientos`. PostgreSQL entrega el aviso **solo si la transacción se confirma**, y lo entrega a
